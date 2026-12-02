@@ -28,6 +28,7 @@ import { mensajeDeError } from '../../../shared/api/errores'
 import { fechaHora, monto } from '../../../shared/formato'
 import { CeldaHerramienta } from '../../catalogo/components/CeldaHerramienta'
 import { useFotos } from '../../catalogo/hooks/useFotos'
+import { useEsInactiva } from '../../catalogo/hooks/useHerramientas'
 import { useSucursales } from '../../usuarios/hooks/useSucursales'
 import { useAntiguedad } from '../hooks/useAntiguedad'
 import { ExportarExcel } from '../components/ExportarExcel'
@@ -68,6 +69,8 @@ export function AntiguedadPage() {
   const [rango, setRango] = useState<Rango>('0')
   const { data: sucursales } = useSucursales()
   const foto = useFotos()
+  // Una herramienta inactiva sigue en el reporte, pero no se promociona.
+  const inactiva = useEsInactiva()
   const filtro = { sucursal: esAdmin && sucursal !== '' ? Number(sucursal) : undefined, dias_minimos: Number(rango) }
   const { data: reporte, isLoading, isError, error, refetch } = useAntiguedad(filtro)
   const todas = reporte?.sucursal_id === null
@@ -175,6 +178,8 @@ export function AntiguedadPage() {
                       <Td>
                         {promocion(l) ? (
                           <EtiquetaPromocion descuento={promocion(l)!.descuento_porcentaje} />
+                        ) : inactiva(l.herramienta_id) ? (
+                          <Badge>Inactiva</Badge>
                         ) : session && puedeGestionarEn(session, l.sucursal_id) && l.estancada ? (
                           <Button tamano="sm" onClick={() => setAPromocionar(l)}>Promocionar</Button>
                         ) : (

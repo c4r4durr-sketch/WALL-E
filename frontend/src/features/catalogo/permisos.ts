@@ -13,3 +13,8 @@ export function puedeEditarCatalogo(rol: Rol): boolean {
 export function puedeCambiarCosto(rol: Rol): boolean {
   return rol === Rol.ADMINISTRADOR
 }
+
+// Desactivar / activar una herramienta: solo el Administrador.
+export function puedeCambiarEstado(rol: Rol): boolean {
+  return rol === Rol.ADMINISTRADOR
+}

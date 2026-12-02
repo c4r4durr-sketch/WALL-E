@@ -43,7 +43,9 @@ def construir_panel(
     ahora: datetime,
     dias_para_estancamiento: int = DIAS_PARA_ESTANCAMIENTO,
 ) -> PanelAuditoria:
-    catalogo = {h.id: h for h in herramientas.listar()}
+    # Solo las activas: una herramienta desactivada no genera alertas de
+    # reorden ni de estancamiento (sus datos siguen en los reportes).
+    catalogo = {h.id: h for h in herramientas.listar(solo_activas=True)}
     todas_las_sucursales = {s.id: s for s in sucursales.listar()}
     resumen = [r for r in movimientos.resumen_inventario() if r.herramienta_id in catalogo]
 

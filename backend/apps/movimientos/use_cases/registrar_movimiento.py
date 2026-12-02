@@ -13,6 +13,9 @@ Reglas:
     en negativo;
   - los ajustes son solo para Administrador/Supervisor y llevan motivo;
   - un Empleado solo registra movimientos en su propia sucursal;
+  - no se registran movimientos de una herramienta inactiva (salvo los de
+    una transferencia solicitada cuando estaba activa, para poder
+    completarla);
   - la sucursal debe existir y estar activa.
 """
 
@@ -28,6 +31,7 @@ from apps.usuarios.domain.value_objects import Rol
 from ..domain.entities import Movimiento
 from ..domain.exceptions import (
     AjusteNoPermitidoError,
+    HerramientaInactivaError,
     HerramientaInexistenteError,
     MotivoObligatorioError,
     StockInsuficienteError,
@@ -72,16 +76,20 @@ def _registrar(
     cantidad: int,
     motivo: str = "",
     unidades_fijas: Optional[int] = None,
+    exigir_activa: bool = True,
 ) -> Movimiento:
     """unidades_fijas: equivalente en unidades ya calculado antes (ej. al
     solicitar una transferencia); si viene, no se recalcula con el tamaño
-    de caja actual de la herramienta."""
+    de caja actual de la herramienta. exigir_activa=False solo para
+    completar una transferencia ya solicitada."""
     if cantidad < 1:
         raise ValueError("La cantidad debe ser al menos 1.")
 
     herramienta = herramientas.obtener_por_id(herramienta_id)
     if herramienta is None:
         raise HerramientaInexistenteError(herramienta_id)
+    if exigir_activa and not herramienta.activa:
+        raise HerramientaInactivaError(herramienta_id)
 
     sucursal = sucursales.obtener_por_id(sucursal_id)
     if sucursal is None or not sucursal.activa:
@@ -149,13 +157,15 @@ def registrar_movimientos_de_transferencia(
     """Mueve stock entre sucursales (HU12): una TRANSFERENCIA_SALIDA en
     origen (misma validación de stock y mismo bloqueo que una salida) y una
     TRANSFERENCIA_ENTRADA en destino. Quien llama debe envolverlo en UNA
-    transacción: o se registran los dos, o ninguno."""
+    transacción: o se registran los dos, o ninguno. Funciona aunque la
+    herramienta se haya desactivado después de solicitar la transferencia
+    (una solicitud nueva ya la rechaza solicitar_transferencia)."""
     salida = _registrar(TipoMovimiento.TRANSFERENCIA_SALIDA, movimientos, herramientas, sucursales,
                         actor, herramienta_id, sucursal_origen_id, tipo_unidad, cantidad,
-                        referencia, unidades_fijas=cantidad_unidades)
+                        referencia, unidades_fijas=cantidad_unidades, exigir_activa=False)
     entrada = _registrar(TipoMovimiento.TRANSFERENCIA_ENTRADA, movimientos, herramientas, sucursales,
                          actor, herramienta_id, sucursal_destino_id, tipo_unidad, cantidad,
-                         referencia, unidades_fijas=cantidad_unidades)
+                         referencia, unidades_fijas=cantidad_unidades, exigir_activa=False)
     return salida, entrada
 
 

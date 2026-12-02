@@ -22,6 +22,11 @@ class HerramientaInexistenteError(Exception):
     """El movimiento referencia una herramienta que no existe."""
 
 
+class HerramientaInactivaError(Exception):
+    """La herramienta está desactivada: conserva su historial, pero ya no
+    se registran movimientos ni transferencias nuevas con ella."""
+
+
 class SucursalInvalidaError(Exception):
     """El movimiento referencia una sucursal que no existe o está inactiva."""
 

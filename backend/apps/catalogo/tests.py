@@ -93,8 +93,8 @@ class RepositorioEnMemoria(HerramientaRepository):
     def obtener_por_codigo(self, codigo: str) -> Optional[Herramienta]:
         return next((h for h in self.datos.values() if h.codigo == codigo), None)
 
-    def listar(self) -> list[Herramienta]:
-        return list(self.datos.values())
+    def listar(self, solo_activas: bool = False) -> list[Herramienta]:
+        return [h for h in self.datos.values() if h.activa or not solo_activas]
 
     def guardar(self, herramienta: Herramienta, imagen=None) -> Herramienta:
         if herramienta.id is None:
@@ -460,10 +460,13 @@ class CostoUnitarioApiTests(MediaTemporal, APITestCase):
         with self.assertNumQueries(2):
             self.client.get(self._url("historial-costos/"))
 
-    def test_herramienta_con_historial_no_se_elimina(self):
+    def test_herramienta_sin_movimientos_se_elimina_con_su_historial(self):
+        # Antes el alta con costo dejaba una fila de historial que impedía
+        # borrar la herramienta recién creada.
         respuesta = self.client.delete(self._url())
-        self.assertEqual(respuesta.status_code, 409)
-        self.assertTrue(HerramientaModel.objects.filter(pk=self.herramienta_id).exists())
+        self.assertEqual(respuesta.status_code, 204)
+        self.assertFalse(HerramientaModel.objects.filter(pk=self.herramienta_id).exists())
+        self.assertFalse(HistorialCosto.objects.filter(herramienta_id=self.herramienta_id).exists())
 
 
 # --- Foto del producto ---
@@ -841,3 +844,227 @@ class ValidacionHerramientaApiTests(MediaTemporal, APITestCase):
         antigua = HerramientaModel.objects.create(codigo="viejo 1", nombre="Antigua")
         respuesta = self.client.patch(f"{URL}{antigua.id}/", {"nombre": "Antigua renombrada"}, format="json")
         self.assertEqual(respuesta.status_code, 200, respuesta.content)
+
+
+# --- Eliminación lógica (activa / inactiva) y borrado real ---
+
+from datetime import timedelta
+
+from .domain.exceptions import CambioDeEstadoNoPermitidoError
+
+EMPLEADO = Actor(usuario_id=3, rol=Rol.EMPLEADO, sucursal_id=1)
+
+
+class EstadoHerramientaUseCaseTests(SimpleTestCase):
+    def setUp(self):
+        self.repo = RepositorioEnMemoria()
+        self.herramienta = casos.registrar_herramienta(
+            self.repo, {"codigo": "T-1", "nombre": "Taladro", "modelo": "", "unidades_por_caja": 1},
+            actor=ADMIN, historial=HistorialEnMemoria(), proveedores=ProveedoresEnMemoria(),
+        )
+
+    def test_nace_activa(self):
+        self.assertTrue(self.herramienta.activa)
+
+    def test_admin_desactiva_y_reactiva(self):
+        inactiva = casos.cambiar_estado_herramienta(self.repo, self.herramienta.id, False, actor=ADMIN)
+        self.assertFalse(inactiva.activa)
+        self.assertEqual(casos.listar_herramientas(self.repo, solo_activas=True), [])
+        self.assertEqual(len(casos.listar_herramientas(self.repo)), 1)
+        self.assertTrue(casos.cambiar_estado_herramienta(self.repo, self.herramienta.id, True, actor=ADMIN).activa)
+
+    def test_solo_el_administrador_cambia_el_estado(self):
+        for actor in (SUPERVISOR, EMPLEADO):
+            with self.subTest(rol=actor.rol), self.assertRaises(CambioDeEstadoNoPermitidoError):
+                casos.cambiar_estado_herramienta(self.repo, self.herramienta.id, False, actor=actor)
+        self.assertTrue(self.repo.obtener_por_id(self.herramienta.id).activa)
+
+    def test_la_edicion_normal_no_cambia_el_estado(self):
+        editada = casos.actualizar_herramienta(
+            self.repo, self.herramienta.id, {"nombre": "Otro", "activa": False},
+            actor=ADMIN, historial=HistorialEnMemoria(), proveedores=ProveedoresEnMemoria(),
+        )
+        self.assertTrue(editada.activa)
+
+    def test_herramienta_inexistente(self):
+        with self.assertRaises(HerramientaNoEncontradaError):
+            casos.cambiar_estado_herramienta(self.repo, 999, False, actor=ADMIN)
+
+
+class EstadoHerramientaApiTests(MediaTemporal, APITestCase):
+    def setUp(self):
+        self.central = Sucursal.objects.create(nombre="Central")
+        self.norte = Sucursal.objects.create(nombre="Norte")
+        self.admin = Usuario.objects.create_user("admin_test", password="x", rol="ADMINISTRADOR")
+        self.supervisor = Usuario.objects.create_user("sup_test", password="x", rol="SUPERVISOR", sucursal=self.central)
+        self.empleado = Usuario.objects.create_user("emp_test", password="x", rol="EMPLEADO", sucursal=self.central)
+        self.client.force_authenticate(self.admin)
+        # Con datos de ROP y sin stock: genera alerta de reorden.
+        respuesta = self.client.post(URL, {
+            "codigo": "T-1", "nombre": "Taladro", "costo_unitario": "10", "demanda_anual": 365,
+            "tiempo_entrega_dias": 10, "costo_pedido": "50", "costo_almacenamiento_unitario": "2",
+            "imagen": imagen_de_prueba(),
+        }, format="multipart")
+        self.herramienta_id = respuesta.json()["id"]
+
+    def _url(self, sufijo=""):
+        return f"{URL}{self.herramienta_id}/{sufijo}"
+
+    def _entrada(self, cantidad=10):
+        return self.client.post("/api/movimientos/", {
+            "herramienta": self.herramienta_id, "sucursal": self.central.id,
+            "tipo_movimiento": "ENTRADA", "tipo_unidad": "UNIDAD", "cantidad": cantidad,
+        }, format="json")
+
+    def _desactivar(self):
+        respuesta = self.client.post(self._url("desactivar/"))
+        self.assertEqual(respuesta.status_code, 200, respuesta.content)
+        return respuesta
+
+    def test_nace_activa(self):
+        self.assertTrue(self.client.get(self._url()).json()["activa"])
+
+    def test_desactivar_y_activar(self):
+        self.assertFalse(self._desactivar().json()["activa"])
+        self.assertFalse(HerramientaModel.objects.get(pk=self.herramienta_id).activa)
+        respuesta = self.client.post(self._url("activar/"))
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(respuesta.json()["activa"])
+
+    def test_el_listado_trae_todas_y_con_filtro_solo_las_activas(self):
+        self._desactivar()
+        self.assertEqual([h["activa"] for h in self.client.get(URL).json()], [False])
+        self.assertEqual(self.client.get(URL, {"activas": "true"}).json(), [])
+
+    def test_solo_el_administrador_cambia_el_estado(self):
+        for usuario in (self.supervisor, self.empleado):
+            with self.subTest(rol=usuario.rol):
+                self.client.force_authenticate(usuario)
+                self.assertEqual(self.client.post(self._url("desactivar/")).status_code, 403)
+        self.assertTrue(HerramientaModel.objects.get(pk=self.herramienta_id).activa)
+
+    def test_editar_no_cambia_el_estado(self):
+        respuesta = self.client.patch(self._url(), {"nombre": "Otro", "activa": False}, format="json")
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(respuesta.json()["activa"])
+
+    def test_inexistente_es_404(self):
+        self.assertEqual(self.client.post(f"{URL}9999/desactivar/").status_code, 404)
+
+    def test_el_cambio_de_estado_queda_en_la_auditoria(self):
+        self._desactivar()
+        registro = HistorialModificacion.objects.filter(
+            tabla_afectada="catalogo.Herramienta", registro_id=str(self.herramienta_id), accion="UPDATE"
+        ).latest("id")
+        self.assertTrue(registro.datos_anteriores["activa"])
+        self.assertFalse(registro.datos_nuevos["activa"])
+        self.assertEqual(registro.usuario, self.admin)
+
+    def test_inactiva_no_registra_movimientos_pero_conserva_su_historial(self):
+        self._entrada()
+        self._desactivar()
+        respuesta = self._entrada()
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn("inactiva", respuesta.json()["herramienta"][0])
+        historial = self.client.get("/api/movimientos/", {"herramienta": self.herramienta_id}).json()
+        self.assertEqual(len(historial), 1)
+        stock = self.client.get("/api/movimientos/stock/", {"herramienta": self.herramienta_id})
+        self.assertEqual(stock.status_code, 200)
+
+    def test_inactiva_no_se_transfiere_pero_una_pendiente_se_completa(self):
+        self._entrada()
+        solicitud = {
+            "herramienta": self.herramienta_id, "sucursal_origen": self.central.id,
+            "sucursal_destino": self.norte.id, "tipo_unidad": "UNIDAD", "cantidad": 2,
+        }
+        pendiente = self.client.post("/api/transferencias/", solicitud, format="json").json()["id"]
+        self._desactivar()
+        respuesta = self.client.post("/api/transferencias/", solicitud, format="json")
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn("herramienta", respuesta.json())
+        self.assertEqual(self.client.post(f"/api/transferencias/{pendiente}/completar/").status_code, 200)
+
+    def test_inactiva_no_se_promociona(self):
+        # Estancada: con stock y más de 40 días sin venta.
+        self._entrada()
+        Movimiento.objects.filter(herramienta_id=self.herramienta_id).update(
+            creado_en=timezone.now() - timedelta(days=60)
+        )
+        self._desactivar()
+        respuesta = self.client.post("/api/indicadores/promociones/", {
+            "herramienta_id": self.herramienta_id, "sucursal_id": self.central.id,
+            "fecha_fin": (timezone.localdate() + timedelta(days=7)).isoformat(),
+        }, format="json")
+        self.assertEqual(respuesta.status_code, 409)
+        self.assertIn("inactiva", respuesta.json()["detail"])
+
+    def test_inactiva_no_aparece_en_reposicion_ni_productos_para_pedir(self):
+        def codigos():
+            panel = self.client.get("/api/indicadores/panel/").json()
+            pedir = self.client.get("/api/indicadores/productos-para-pedir/").json()
+            return [a["codigo"] for a in panel["alertas"]], [l["codigo"] for l in pedir["lineas"]]
+
+        alertas, lineas = codigos()
+        self.assertIn("T-1", alertas)
+        self.assertIn("T-1", lineas)
+        self._desactivar()
+        self.assertEqual(codigos(), ([], []))
+
+
+class EliminarHerramientaApiTests(MediaTemporal, APITestCase):
+    def setUp(self):
+        self.central = Sucursal.objects.create(nombre="Central")
+        self.norte = Sucursal.objects.create(nombre="Norte")
+        self.admin = Usuario.objects.create_user("admin_test", password="x", rol="ADMINISTRADOR")
+        self.client.force_authenticate(self.admin)
+        respuesta = self.client.post(
+            URL, {"codigo": "T-1", "nombre": "Taladro", "costo_unitario": "10", "imagen": imagen_de_prueba()},
+            format="multipart",
+        )
+        self.herramienta_id = respuesta.json()["id"]
+        self.client.patch(f"{URL}{self.herramienta_id}/", {"costo_unitario": "12"}, format="json")
+        self.foto = HerramientaModel.objects.get(pk=self.herramienta_id).imagen.path
+
+    def _url(self):
+        return f"{URL}{self.herramienta_id}/"
+
+    def test_sin_movimientos_borra_herramienta_historial_y_foto(self):
+        self.assertEqual(HistorialCosto.objects.filter(herramienta_id=self.herramienta_id).count(), 2)
+        self.assertTrue(os.path.exists(self.foto))
+        with self.captureOnCommitCallbacks(execute=True):
+            respuesta = self.client.delete(self._url())
+        self.assertEqual(respuesta.status_code, 204)
+        self.assertFalse(HerramientaModel.objects.filter(pk=self.herramienta_id).exists())
+        self.assertFalse(HistorialCosto.objects.filter(herramienta_id=self.herramienta_id).exists())
+        self.assertFalse(os.path.exists(self.foto))
+        self.assertTrue(HistorialModificacion.objects.filter(
+            tabla_afectada="catalogo.Herramienta", registro_id=str(self.herramienta_id), accion="DELETE"
+        ).exists())
+
+    def test_inactiva_sin_movimientos_tambien_se_borra(self):
+        self.client.post(f"{self._url()}desactivar/")
+        self.assertEqual(self.client.delete(self._url()).status_code, 204)
+
+    def _verificar_que_no_se_borra(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            respuesta = self.client.delete(self._url())
+        self.assertEqual(respuesta.status_code, 409)
+        self.assertIn("Desactívala", respuesta.json()["detail"])
+        self.assertTrue(HerramientaModel.objects.filter(pk=self.herramienta_id).exists())
+        # Nada a medias: el historial de costos y la foto siguen ahí.
+        self.assertEqual(HistorialCosto.objects.filter(herramienta_id=self.herramienta_id).count(), 2)
+        self.assertTrue(os.path.exists(self.foto))
+
+    def test_con_movimientos_no_se_borra_y_sugiere_desactivarla(self):
+        Movimiento.objects.create(
+            herramienta_id=self.herramienta_id, sucursal=self.central, usuario=self.admin,
+            tipo_movimiento="ENTRADA", tipo_unidad="UNIDAD", cantidad=5, cantidad_unidades=5,
+        )
+        self._verificar_que_no_se_borra()
+
+    def test_con_transferencias_no_se_borra(self):
+        Transferencia.objects.create(
+            herramienta_id=self.herramienta_id, sucursal_origen=self.central, sucursal_destino=self.norte,
+            usuario=self.admin, cantidad=1, tipo_unidad="UNIDAD", cantidad_unidades=1, estado="PENDIENTE",
+        )
+        self._verificar_que_no_se_borra()

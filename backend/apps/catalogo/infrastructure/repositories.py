@@ -46,6 +46,7 @@ def _a_entidad(modelo: HerramientaModel) -> Herramienta:
         costo_unitario=modelo.costo_unitario,
         proveedor_id=modelo.proveedor_id,
         imagen=modelo.imagen.name or None,
+        activa=modelo.activa,
         creado_en=modelo.creado_en,
         actualizado_en=modelo.actualizado_en,
         proveedor_nombre=modelo.proveedor.nombre if modelo.proveedor_id else None,
@@ -65,8 +66,11 @@ class HerramientaRepositoryDjango(HerramientaRepository):
         modelo = self._consulta().filter(codigo=codigo).first()
         return _a_entidad(modelo) if modelo else None
 
-    def listar(self) -> list[Herramienta]:
-        return [_a_entidad(m) for m in self._consulta().order_by("nombre", "codigo")]
+    def listar(self, solo_activas: bool = False) -> list[Herramienta]:
+        consulta = self._consulta().order_by("nombre", "codigo")
+        if solo_activas:
+            consulta = consulta.filter(activa=True)
+        return [_a_entidad(m) for m in consulta]
 
     def guardar(self, herramienta: Herramienta, imagen: Optional[ImagenProducto] = None) -> Herramienta:
         valores = {k: v for k, v in asdict(herramienta).items() if k not in _CAMPOS_DEL_SISTEMA}
@@ -102,7 +106,13 @@ class HerramientaRepositoryDjango(HerramientaRepository):
     def eliminar(self, herramienta_id: int) -> None:
         modelo = HerramientaModel.objects.get(pk=herramienta_id)
         try:
-            modelo.delete()
+            # El historial de costos se va con la herramienta (no está
+            # auditado: basta el borrado masivo). Si algo más la protege
+            # (movimientos, transferencias, promociones), atomic deshace
+            # también el borrado del historial.
+            with transaction.atomic():
+                HistorialCostoModel.objects.filter(herramienta_id=herramienta_id).delete()
+                modelo.delete()
         except ProtectedError as error:
             raise HerramientaEnUsoError(herramienta_id) from error
         _borrar_archivo_al_confirmar(modelo.imagen.storage, modelo.imagen.name)

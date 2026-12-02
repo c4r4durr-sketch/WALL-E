@@ -32,6 +32,10 @@ class Herramienta:
     # las herramientas cargadas antes de que la foto fuera obligatoria).
     # No se edita como un dato más: se cambia subiendo una ImagenProducto.
     imagen: Optional[str] = None
+    # Eliminación lógica: inactiva = no se opera con ella (movimientos,
+    # transferencias, promociones, reposición) pero conserva su historial.
+    # No se edita como un dato más: solo el Administrador la cambia.
+    activa: bool = True
     # Los asigna la base al guardar; None en una herramienta nueva.
     creado_en: Optional[datetime] = None
     actualizado_en: Optional[datetime] = None
