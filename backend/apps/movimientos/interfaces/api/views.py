@@ -12,6 +12,7 @@ from apps.usuarios.infrastructure.repositories import SucursalRepositoryDjango
 
 from ...domain.exceptions import (
     AjusteNoPermitidoError,
+    HerramientaInactivaError,
     HerramientaInexistenteError,
     MotivoObligatorioError,
     StockInsuficienteError,
@@ -90,6 +91,8 @@ class MovimientoViewSet(viewsets.ViewSet):
                 movimiento = registrar(self.movimientos, self.herramientas, self.sucursales, *args)
         except HerramientaInexistenteError:
             raise ValidationError({"herramienta": ["No existe esa herramienta."]})
+        except HerramientaInactivaError:
+            raise ValidationError({"herramienta": ["La herramienta está inactiva: no se registran movimientos con ella."]})
         except SucursalInvalidaError:
             raise ValidationError({"sucursal": ["La sucursal no existe o está inactiva."]})
         except SucursalNoPermitidaError:

@@ -149,7 +149,8 @@ def productos_para_pedir(
     ahora: datetime,
     sucursal_id: Optional[int] = None,
 ) -> ProductosParaPedir:
-    """Todas las sucursales activas, o solo `sucursal_id` si se indica."""
+    """Todas las sucursales activas, o solo `sucursal_id` si se indica.
+    Solo herramientas activas: a una desactivada ya no se le pide."""
     datos = _Datos(movimientos, sucursales, ahora)
     solo = None
     if sucursal_id is not None:
@@ -159,7 +160,7 @@ def productos_para_pedir(
 
     lineas: list[ReposicionSucursal] = []
     sin_datos = 0
-    for herramienta in herramientas.listar():
+    for herramienta in herramientas.listar(solo_activas=True):
         calculadas = datos.lineas(herramienta, solo)
         if any(linea.punto_reorden is None for linea in calculadas):
             sin_datos += 1

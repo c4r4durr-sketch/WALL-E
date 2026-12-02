@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeftRight } from 'lucide-react'
-import { Card, Cargando, EmptyState, Field, PageHeader, ProductImage, Select, Skeleton, StatCard, clasesBoton } from '../../../components/ui'
+import { Aviso, Card, Cargando, EmptyState, Field, PageHeader, ProductImage, Select, Skeleton, StatCard, clasesBoton } from '../../../components/ui'
 import { getSession } from '../../auth/session'
 import { useHerramientas } from '../../catalogo/hooks/useHerramientas'
 import { useSucursales } from '../../usuarios/hooks/useSucursales'
@@ -17,7 +17,9 @@ import type { Herramienta } from '../../catalogo/api/catalogoApi'
 // Entradas y salidas de inventario (HU9) + historial y stock por
 // herramienta (HU11). Todos los roles registran entradas/salidas; nadie
 // edita ni borra un movimiento: un error se corrige con un ajuste, en una
-// sección aparte visible solo para Administrador/Supervisor.
+// sección aparte visible solo para Administrador/Supervisor. Una
+// herramienta inactiva se puede elegir (aparte) solo para ver su stock e
+// historial: no se registran movimientos con ella.
 
 function StockPorSucursal({ herramienta }: { herramienta: Herramienta }) {
   const { data: stock, isLoading } = useStock(herramienta.id)
@@ -52,6 +54,8 @@ export function MovimientosPage() {
   const [herramientaId, setHerramientaId] = useState<number | null>(null)
 
   const herramienta = herramientas?.find((h) => h.id === herramientaId) ?? null
+  const activas = herramientas?.filter((h) => h.activa) ?? []
+  const inactivas = herramientas?.filter((h) => !h.activa) ?? []
   const sucursalFija = session?.rol === Rol.EMPLEADO ? session.sucursal_id : null
   const puedeAjustar = session ? puedeAjustarStock(session.rol) : false
 
@@ -80,9 +84,16 @@ export function MovimientosPage() {
               onChange={(event) => setHerramientaId(event.target.value ? Number(event.target.value) : null)}
             >
               <option value="">Selecciona una herramienta</option>
-              {herramientas?.map((h) => (
+              {activas.map((h) => (
                 <option key={h.id} value={h.id}>{h.codigo} · {h.nombre}</option>
               ))}
+              {inactivas.length > 0 && (
+                <optgroup label="Inactivas (solo historial)">
+                  {inactivas.map((h) => (
+                    <option key={h.id} value={h.id}>{h.codigo} · {h.nombre}</option>
+                  ))}
+                </optgroup>
+              )}
             </Select>
           )}
         </Field>
@@ -108,9 +119,18 @@ export function MovimientosPage() {
       {herramienta && sucursales && (
         <div className="grid grid-cols-[400px_minmax(0,1fr)] items-start gap-5">
           <div className="space-y-5">
-            {/* key: al cambiar de herramienta el formulario arranca limpio */}
-            <MovimientoForm key={herramienta.id} herramienta={herramienta} sucursales={sucursales} sucursalFija={sucursalFija} />
-            {puedeAjustar && <AjusteForm key={`ajuste-${herramienta.id}`} herramienta={herramienta} sucursales={sucursales} />}
+            {herramienta.activa ? (
+              <>
+                {/* key: al cambiar de herramienta el formulario arranca limpio */}
+                <MovimientoForm key={herramienta.id} herramienta={herramienta} sucursales={sucursales} sucursalFija={sucursalFija} />
+                {puedeAjustar && <AjusteForm key={`ajuste-${herramienta.id}`} herramienta={herramienta} sucursales={sucursales} />}
+              </>
+            ) : (
+              <Aviso tono="info">
+                Esta herramienta está inactiva: se consulta su stock e historial, pero no se registran movimientos. Un
+                Administrador puede reactivarla desde el catálogo.
+              </Aviso>
+            )}
           </div>
           <div className="space-y-5">
             <StockPorSucursal herramienta={herramienta} />

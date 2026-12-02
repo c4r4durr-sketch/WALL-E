@@ -91,8 +91,11 @@ def crear_promocion(
     _verificar_sucursal(actor, datos["sucursal_id"])
     _validar(datos, hoy)
     herramienta_id, sucursal_id = datos["herramienta_id"], datos["sucursal_id"]
-    if herramientas.obtener_por_id(herramienta_id) is None:
+    herramienta = herramientas.obtener_por_id(herramienta_id)
+    if herramienta is None:
         raise DatosPromocionInvalidosError({"herramienta_id": "No existe esa herramienta."})
+    if not herramienta.activa:
+        raise PromocionNoAplicableError("La herramienta está inactiva: no se promociona.")
     if sucursales.obtener_por_id(sucursal_id) is None:
         raise DatosPromocionInvalidosError({"sucursal_id": "No existe esa sucursal."})
 

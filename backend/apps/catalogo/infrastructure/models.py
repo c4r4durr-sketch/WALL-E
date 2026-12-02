@@ -72,6 +72,11 @@ class Herramienta(models.Model):
         upload_to="productos/", null=True, blank=True, max_length=255, db_column="imagen_herramienta"
     )
 
+    # Eliminación lógica: una herramienta inactiva conserva todo su
+    # historial, pero ya no se usa para operar (movimientos, transferencias,
+    # promociones) ni aparece en la reposición.
+    activa = models.BooleanField(default=True, db_column="activa_herramienta")
+
     creado_en = models.DateTimeField(auto_now_add=True, db_column="fecha_registro_herramienta")
     actualizado_en = models.DateTimeField(auto_now=True, db_column="fecha_actualizacion_herramienta")
 
@@ -87,9 +92,10 @@ class Herramienta(models.Model):
 
 class HistorialCosto(models.Model):
     """HU7: cada cambio del costo unitario de una herramienta, con quién y
-    cuándo lo hizo. Solo se insertan filas (nunca se editan ni se borran).
-    PROTECT: una herramienta o un usuario con historial no se borra, para
-    no perder la trazabilidad de los costos."""
+    cuándo lo hizo. Solo se insertan filas (nunca se editan). PROTECT: un
+    usuario con historial no se borra, para no perder la trazabilidad de
+    los costos; al eliminar una herramienta (solo posible si no tiene
+    movimientos ni transferencias) el repositorio borra antes su historial."""
 
     id = models.BigAutoField(primary_key=True, db_column="cod_historial_costo")
     herramienta = models.ForeignKey(

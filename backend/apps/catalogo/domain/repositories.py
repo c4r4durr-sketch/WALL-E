@@ -17,7 +17,7 @@ class HerramientaRepository(ABC):
         ...
 
     @abstractmethod
-    def listar(self) -> list[Herramienta]:
+    def listar(self, solo_activas: bool = False) -> list[Herramienta]:
         ...
 
     @abstractmethod
@@ -31,8 +31,9 @@ class HerramientaRepository(ABC):
 
     @abstractmethod
     def eliminar(self, herramienta_id: int) -> None:
-        """Lanza HerramientaEnUsoError si tiene movimientos, transferencias
-        o historial de costos que la referencian."""
+        """Borra la herramienta junto con su historial de costos y su foto.
+        Lanza HerramientaEnUsoError (y no borra nada) si tiene movimientos,
+        transferencias o promociones que la referencian."""
         ...
 
 

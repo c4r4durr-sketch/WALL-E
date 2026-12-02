@@ -14,6 +14,7 @@ from apps.usuarios.interfaces.api.permissions import (
 
 from ...domain.exceptions import (
     CambioDeCostoNoPermitidoError,
+    CambioDeEstadoNoPermitidoError,
     CodigoDuplicadoError,
     DatosHerramientaInvalidosError,
     HerramientaEnUsoError,
@@ -21,7 +22,12 @@ from ...domain.exceptions import (
 )
 from ...infrastructure.repositories import HerramientaRepositoryDjango, HistorialCostoRepositoryDjango
 from ...use_cases import gestionar_herramientas as casos
-from .serializers import CambioCostoSerializer, HerramientaAltaSerializer, HerramientaSerializer
+from .serializers import (
+    CambioCostoSerializer,
+    FiltroHerramientasSerializer,
+    HerramientaAltaSerializer,
+    HerramientaSerializer,
+)
 
 
 class HerramientaViewSet(viewsets.ViewSet):
@@ -32,7 +38,8 @@ class HerramientaViewSet(viewsets.ViewSet):
 
     Permisos: todos los autenticados consultan; solo Administrador y
     Supervisor crean, editan y borran (Empleado -> 403). El costo unitario
-    (HU7) solo lo cambia el Administrador (regla del caso de uso -> 403).
+    (HU7) y el estado (desactivar/activar) solo los cambia el
+    Administrador (regla del caso de uso -> 403).
     """
 
     permission_classes = [IsAuthenticated, LecturaParaTodosEscrituraAdministradorOSupervisor]
@@ -67,9 +74,15 @@ class HerramientaViewSet(viewsets.ViewSet):
             raise ValidationError({campo: [mensaje] for campo, mensaje in error.errores.items()})
         except CambioDeCostoNoPermitidoError:
             raise PermissionDenied("Solo el Administrador puede cambiar el costo unitario.")
+        except CambioDeEstadoNoPermitidoError:
+            raise PermissionDenied("Solo el Administrador puede desactivar o reactivar herramientas.")
 
+    @extend_schema(parameters=[FiltroHerramientasSerializer])
     def list(self, request):
-        herramientas = self._ejecutar(casos.listar_herramientas)
+        """Todas (activas e inactivas); ?activas=true solo las activas."""
+        filtro = FiltroHerramientasSerializer(data=request.query_params)
+        filtro.is_valid(raise_exception=True)
+        herramientas = self._ejecutar(casos.listar_herramientas, solo_activas=filtro.validated_data["activas"])
         return Response(HerramientaSerializer(herramientas, many=True, context={"request": request}).data)
 
     def retrieve(self, request, pk=None):
@@ -120,13 +133,28 @@ class HerramientaViewSet(viewsets.ViewSet):
         cambios = self._ejecutar(casos.historial_de_costos, self.historial, int(pk))
         return Response(CambioCostoSerializer(cambios, many=True).data)
 
+    def _cambiar_estado(self, request, pk, activa: bool):
+        herramienta = self._ejecutar(casos.cambiar_estado_herramienta, int(pk), activa, actor=self._actor(request))
+        return self._responder(herramienta)
+
+    @extend_schema(request=None, responses=HerramientaSerializer)
+    @action(detail=True, methods=["post"])
+    def desactivar(self, request, pk=None):
+        """Eliminación lógica: conserva el historial (Administrador)."""
+        return self._cambiar_estado(request, pk, activa=False)
+
+    @extend_schema(request=None, responses=HerramientaSerializer)
+    @action(detail=True, methods=["post"])
+    def activar(self, request, pk=None):
+        return self._cambiar_estado(request, pk, activa=True)
+
     @extend_schema(responses={204: None, 409: None})
     def destroy(self, request, pk=None):
         try:
             self._ejecutar(casos.eliminar_herramienta, int(pk))
         except HerramientaEnUsoError:
             return Response(
-                {"detail": "No se puede eliminar: la herramienta tiene movimientos, transferencias o historial de costos."},
+                {"detail": "No se puede eliminar: la herramienta tiene movimientos o transferencias. Desactívala en su lugar."},
                 status=status.HTTP_409_CONFLICT,
             )
         return Response(status=status.HTTP_204_NO_CONTENT)

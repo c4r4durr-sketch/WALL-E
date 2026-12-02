@@ -7,8 +7,8 @@ Django. La validación de stock, el bloqueo y el registro de movimientos NO
 se reimplementan acá: se reutilizan los use cases de movimientos.
 
 Flujo:
-  1. SOLICITAR (cualquier rol; un Empleado solo desde su sucursal): queda
-     PENDIENTE. Se valida que haya stock en origen en ese momento, pero el
+  1. SOLICITAR (cualquier rol; un Empleado solo desde su sucursal; no de
+     una herramienta inactiva): queda PENDIENTE. Se valida que haya stock en origen en ese momento, pero el
      stock todavía no se mueve.
   2. COMPLETAR (Administrador/Supervisor): se registran en una sola
      operación la salida en origen y la entrada en destino. El stock se
@@ -25,6 +25,7 @@ from typing import Optional
 from apps.catalogo.domain.repositories import HerramientaRepository
 from apps.indicadores.domain.formulas import cajas_a_unidades
 from apps.movimientos.domain.exceptions import (
+    HerramientaInactivaError,
     HerramientaInexistenteError,
     StockInsuficienteError,
     SucursalInvalidaError,
@@ -74,6 +75,8 @@ def solicitar_transferencia(
     herramienta = herramientas.obtener_por_id(herramienta_id)
     if herramienta is None:
         raise HerramientaInexistenteError(herramienta_id)
+    if not herramienta.activa:
+        raise HerramientaInactivaError(herramienta_id)
     for sucursal_id in (sucursal_origen_id, sucursal_destino_id):
         sucursal = sucursales.obtener_por_id(sucursal_id)
         if sucursal is None or not sucursal.activa:

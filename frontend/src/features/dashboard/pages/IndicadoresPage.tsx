@@ -1,18 +1,19 @@
 import { useSearchParams } from 'react-router-dom'
 import { Gauge } from 'lucide-react'
 import { Card, EmptyState, Field, PageHeader, ProductImage, Select, Skeleton } from '../../../components/ui'
-import { useHerramientas } from '../../catalogo/hooks/useHerramientas'
+import { useHerramientasActivas } from '../../catalogo/hooks/useHerramientas'
 import { DetalleEOQROP } from '../components/DetalleEOQROP'
 import { TablaEOQPorSucursal } from '../components/TablaEOQPorSucursal'
 
 // Indicadores de compra (HU17/HU18) de una herramienta: cuánto pedir (EOQ)
 // y cuándo (ROP). La herramienta elegida va en la URL (?herramienta=id),
-// así se llega directo desde la clasificación ABC.
+// así se llega directo desde la clasificación ABC. Solo herramientas
+// activas: el id de una inactiva en la URL cuenta como "sin elegir".
 export function IndicadoresPage() {
   const [params, setParams] = useSearchParams()
-  const { data: herramientas, isLoading } = useHerramientas()
-  const id = Number(params.get('herramienta')) || null
-  const herramienta = herramientas?.find((h) => h.id === id) ?? null
+  const { data: herramientas, isLoading } = useHerramientasActivas()
+  const herramienta = herramientas?.find((h) => h.id === Number(params.get('herramienta'))) ?? null
+  const id = herramienta?.id ?? null
 
   function elegir(valor: string) {
     setParams(valor ? { herramienta: valor } : {}, { replace: true })

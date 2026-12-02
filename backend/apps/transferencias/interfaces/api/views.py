@@ -9,6 +9,7 @@ from rest_framework.response import Response
 
 from apps.catalogo.infrastructure.repositories import HerramientaRepositoryDjango
 from apps.movimientos.domain.exceptions import (
+    HerramientaInactivaError,
     HerramientaInexistenteError,
     StockInsuficienteError,
     SucursalInvalidaError,
@@ -100,6 +101,8 @@ class TransferenciaViewSet(viewsets.ViewSet):
             raise ValidationError({"sucursal_destino": ["El destino debe ser una sucursal distinta del origen."]})
         except HerramientaInexistenteError:
             raise ValidationError({"herramienta": ["No existe esa herramienta."]})
+        except HerramientaInactivaError:
+            raise ValidationError({"herramienta": ["La herramienta está inactiva: no se transfiere."]})
         except SucursalInvalidaError:
             raise ValidationError({"sucursal_origen": ["Alguna de las sucursales no existe o está inactiva."]})
         except SucursalNoPermitidaError:

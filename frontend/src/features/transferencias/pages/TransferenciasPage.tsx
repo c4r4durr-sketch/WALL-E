@@ -25,7 +25,9 @@ export function TransferenciasPage() {
       />
       {herramientas && sucursales ? (
         <div className="grid grid-cols-[360px_minmax(0,1fr)] items-start gap-5">
-          <SolicitudForm herramientas={herramientas} sucursales={sucursales} origenFijo={origenFijo} />
+          {/* Solo se solicitan transferencias de herramientas activas; la tabla
+              muestra todas (incluye las de herramientas ya desactivadas). */}
+          <SolicitudForm herramientas={herramientas.filter((h) => h.activa)} sucursales={sucursales} origenFijo={origenFijo} />
           <TablaTransferencias herramientas={herramientas} sucursales={sucursales} puedeResolver={puedeResolver} />
         </div>
       ) : (
