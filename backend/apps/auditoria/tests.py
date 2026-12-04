@@ -134,11 +134,22 @@ class HistorialApiTests(MediaTemporal, APITestCase):
         self.assertEqual(self.client.delete(URL).status_code, 405)
 
     def test_la_password_nunca_aparece(self):
+        # Solo las marcas "(oculta)" / "(cambiada)": ni el hash ni el texto.
         datos = self.client.get(URL, {"tabla": "usuarios.Usuario", "tamano": 100}).json()
         self.assertGreater(datos["total"], 0)
+        self.emp.refresh_from_db()
         for registro in datos["resultados"]:
-            self.assertNotIn("password", registro["datos_anteriores"] or {})
-            self.assertNotIn("password", registro["datos_nuevos"] or {})
+            for foto in (registro["datos_anteriores"] or {}, registro["datos_nuevos"] or {}):
+                self.assertIn(foto.get("password"), (None, "(oculta)", "(cambiada)"))
+                self.assertNotIn(self.emp.password, str(foto))
+                self.assertNotIn("Nueva-Clave-789", str(foto))
+
+    def test_restablecer_password_queda_registrado_sin_la_password(self):
+        datos = self.client.get(URL, {"tabla": "usuarios.Usuario", "accion": "UPDATE"}).json()
+        cambio = next(r for r in datos["resultados"] if r["registro_id"] == str(self.emp.id))
+        self.assertEqual((cambio["usuario"], cambio["campos_cambiados"]), ("admin_test", ["password"]))
+        self.assertEqual((cambio["datos_anteriores"]["password"], cambio["datos_nuevos"]["password"]),
+                         ("(oculta)", "(cambiada)"))
 
     def test_filtros_por_usuario_y_accion(self):
         sin_autor = HistorialModificacion.objects.filter(usuario__isnull=True).count()

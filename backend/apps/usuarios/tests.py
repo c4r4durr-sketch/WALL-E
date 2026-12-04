@@ -358,9 +358,12 @@ class CuentasApiTests(APITestCase):
         self._restablecer(self.empleado)
         filas = HistorialModificacion.objects.filter(tabla_afectada="usuarios.Usuario")
         self.assertTrue(filas.exists())
+        self.empleado.refresh_from_db()
         for fila in filas:
-            self.assertNotIn("password", fila.datos_anteriores or {})
-            self.assertNotIn("password", fila.datos_nuevos or {})
+            for foto in (fila.datos_anteriores or {}, fila.datos_nuevos or {}):
+                # Solo la marca del cambio, nunca el hash.
+                self.assertIn(foto.get("password"), (None, "(oculta)", "(cambiada)"))
+                self.assertNotIn(self.empleado.password, str(foto))
 
     def test_desactivar_cuenta_impide_el_login(self):
         respuesta = self.client.patch(self._url(self.empleado), {"is_active": False}, format="json")

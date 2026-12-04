@@ -36,6 +36,11 @@ MODELOS_AUDITADOS = [
 # duplicado en otra tabla).
 CAMPOS_EXCLUIDOS = {"password"}
 
+# Un cambio de contraseña (HU3: restablecerla) sí queda registrado, pero
+# solo como el hecho: en lugar del valor se guardan estas marcas.
+MARCA_PASSWORD_ANTERIOR = "(oculta)"
+MARCA_PASSWORD_NUEVA = "(cambiada)"
+
 # Si un UPDATE solo cambió estos campos, no se registra: los actualiza
 # Django solo (auto_now, último login) y llenarían el historial de ruido.
 CAMPOS_IGNORADOS_EN_CAMBIOS = CAMPOS_AUTOMATICOS
@@ -84,11 +89,16 @@ def _registrar(instance, accion: AccionAuditoria, anteriores=None, nuevos=None):
 
 def _antes_de_guardar(sender, instance, raw=False, **kwargs):
     instance._auditoria_anterior = None
+    instance._auditoria_cambio_password = False
     if raw or instance._state.adding or instance.pk is None:
         return
     anterior = sender._default_manager.filter(pk=instance.pk).first()
     if anterior is not None:
         instance._auditoria_anterior = _foto(anterior)
+        # Se comparan los hashes en memoria; ninguno de los dos se guarda.
+        instance._auditoria_cambio_password = (
+            hasattr(instance, "password") and anterior.password != instance.password
+        )
 
 
 def _despues_de_guardar(sender, instance, created, raw=False, **kwargs):
@@ -99,6 +109,9 @@ def _despues_de_guardar(sender, instance, created, raw=False, **kwargs):
         _registrar(instance, AccionAuditoria.INSERT, nuevos=nuevos)
         return
     anteriores = getattr(instance, "_auditoria_anterior", None)
+    if anteriores is not None and getattr(instance, "_auditoria_cambio_password", False):
+        anteriores = {**anteriores, "password": MARCA_PASSWORD_ANTERIOR}
+        nuevos = {**nuevos, "password": MARCA_PASSWORD_NUEVA}
     if anteriores is not None and _sin_ignorados(anteriores) == _sin_ignorados(nuevos):
         return
     _registrar(instance, AccionAuditoria.UPDATE, anteriores=anteriores, nuevos=nuevos)
