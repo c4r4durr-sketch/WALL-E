@@ -12,6 +12,8 @@ from pathlib import Path
 
 import environ
 
+from .seguridad import validar_secret_key
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # django-environ lee backend/.env y expone os.environ + parseo de tipos
@@ -22,9 +24,9 @@ env = environ.Env(
 )
 environ.Env.read_env(BASE_DIR / ".env")
 
-# Sin valor por defecto: si falta en .env, Django no arranca (antes caía en
-# una clave conocida y nadie se enteraba).
-SECRET_KEY = env("DJANGO_SECRET_KEY")
+# Sin valor por defecto: si falta en .env, o si quedó el texto de ejemplo
+# de .env.example ("cambia-esto"), Django no arranca.
+SECRET_KEY = validar_secret_key(env("DJANGO_SECRET_KEY"))
 DEBUG = env("DEBUG")
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
 

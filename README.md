@@ -51,7 +51,8 @@ Copy-Item .env.example .env
 
 Abrir `backend\.env` y completar:
 
-- `DJANGO_SECRET_KEY`: una clave propia. Para generarla:
+- `DJANGO_SECRET_KEY`: reemplazar `cambia-esto` por una clave propia (con
+  el texto de ejemplo el backend no arranca). Para generarla:
   `python -c "from django.core.management.utils import get_random_secret_key as k; print(k())"`
 - `DATABASE_URL`: `postgres://eoq_user:<contraseña>@localhost:5433/eoq_db`
   (cambiar el puerto si PostgreSQL usa otro, normalmente 5432).
@@ -205,7 +206,7 @@ Administrador es global. Las cuentas no se borran: se desactivan.
 
 - `DEBUG`, `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, `DATABASE_URL` y
   `CORS_ALLOWED_ORIGINS` salen de `backend/.env`, que no se versiona. Sin
-  `DJANGO_SECRET_KEY`, Django no arranca.
+  `DJANGO_SECRET_KEY`, o con el texto de ejemplo `cambia-esto`, Django no arranca.
 - Toda la API exige token salvo el login (`/api/token/`) y su renovación.
   La documentación Swagger es pública solo con `DEBUG=True`.
 - El token de acceso dura 30 minutos y el de renovación, 1 día.
