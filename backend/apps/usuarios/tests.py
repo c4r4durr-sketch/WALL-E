@@ -396,10 +396,11 @@ class CuentasApiTests(APITestCase):
 
 class TodasLasVistasExigenSesionTests(APITestCase):
     """Revisión de seguridad: sin token, toda ruta de /api/ responde 401
-    para cualquier método. Las únicas públicas son el login y la
-    renovación del token (y la documentación, solo con DEBUG)."""
+    para cualquier método. Las únicas públicas son el login, la
+    renovación y el cierre de sesión del token (que exigen el refresh token
+    en el cuerpo) y la documentación, solo con DEBUG."""
 
-    PUBLICAS = {"api/token/", "api/token/refresh/", "api/schema/", "api/docs/"}
+    PUBLICAS = {"api/token/", "api/token/refresh/", "api/token/logout/", "api/schema/", "api/docs/"}
 
     def _rutas(self, patrones, prefijo=""):
         for patron in patrones:
@@ -508,3 +509,69 @@ class ValidacionCuentasApiTests(APITestCase):
         respuesta = self.client.post(f"{URL_USUARIOS}{cuenta.id}/restablecer-password/",
                                      {"password": "ClaveNueva789"}, format="json")
         self.assertIn("símbolo", self._error(respuesta, "password"))
+
+
+class SesionJWTTests(APITestCase):
+    """HU1/HU2: el login devuelve rol y sucursal; cerrar sesión pone el
+    refresh token en la lista negra; tras 5 intentos fallidos, 429."""
+
+    PASSWORD = "Clave-Segura-123!"
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()  # el contador de intentos vive en la caché
+        self.sucursal = Sucursal.objects.create(nombre="Central")
+        Usuario.objects.create_user("emp", password=self.PASSWORD, rol="EMPLEADO", sucursal=self.sucursal)
+
+    def _login(self, password=None, username="emp"):
+        return self.client.post("/api/token/", {"username": username, "password": password or self.PASSWORD},
+                                format="json")
+
+    def test_login_devuelve_rol_y_sucursal_en_el_token(self):
+        import jwt
+
+        respuesta = self._login()
+        self.assertEqual(respuesta.status_code, 200)
+        claims = jwt.decode(respuesta.json()["access"], options={"verify_signature": False})
+        self.assertEqual((claims["rol"], claims["sucursal_id"], claims["sucursal_nombre"]),
+                         ("EMPLEADO", self.sucursal.id, "Central"))
+
+    def test_logout_invalida_el_refresh(self):
+        refresh = self._login().json()["refresh"]
+        self.assertEqual(self.client.post("/api/token/refresh/", {"refresh": refresh}, format="json").status_code, 200)
+        self.assertEqual(self.client.post("/api/token/logout/", {"refresh": refresh}, format="json").status_code, 200)
+        self.assertEqual(self.client.post("/api/token/refresh/", {"refresh": refresh}, format="json").status_code, 401)
+
+    def test_logout_con_token_invalido_es_401(self):
+        self.assertEqual(self.client.post("/api/token/logout/", {"refresh": "basura"}, format="json").status_code, 401)
+
+    def test_cinco_fallidos_bloquean_aunque_la_clave_sea_correcta(self):
+        for _ in range(5):
+            self.assertEqual(self._login(password="mala").status_code, 401)
+        respuesta = self._login()
+        self.assertEqual(respuesta.status_code, 429)
+        self.assertIn("Demasiados intentos", respuesta.json()["detail"])
+
+    def test_el_bloqueo_es_por_usuario(self):
+        for _ in range(5):
+            self._login(password="mala")
+        Usuario.objects.create_user("otro", password=self.PASSWORD, rol="EMPLEADO", sucursal=self.sucursal)
+        self.assertEqual(self._login(username="otro").status_code, 200)
+
+    def test_un_login_correcto_reinicia_el_contador(self):
+        for _ in range(4):
+            self._login(password="mala")
+        self.assertEqual(self._login().status_code, 200)
+        for _ in range(4):
+            self._login(password="mala")
+        self.assertEqual(self._login().status_code, 200)
+
+    def test_el_bloqueo_vence(self):
+        from django.core.cache import cache
+
+        for _ in range(5):
+            self._login(password="mala")
+        self.assertEqual(self._login().status_code, 429)
+        cache.clear()  # equivale a que pasen los 5 minutos
+        self.assertEqual(self._login().status_code, 200)

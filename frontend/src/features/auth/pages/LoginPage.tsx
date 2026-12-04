@@ -5,6 +5,7 @@ import { motion, useReducedMotion } from 'motion/react'
 import { LogIn } from 'lucide-react'
 import { Aviso, Button, Field, Input, PasswordInput } from '../../../components/ui'
 import { reglas, useFormulario } from '../../../shared/validacion'
+import { mensajeDeError } from '../../../shared/api/errores'
 import { TRANSICION } from '../../../components/ui/movimiento'
 import { useLogin } from '../hooks/useLogin'
 
@@ -35,10 +36,13 @@ export function LoginPage() {
 
   let errorMessage: string | null = null
   if (error) {
+    const estado = isAxiosError(error) ? error.response?.status : undefined
     errorMessage =
-      isAxiosError(error) && error.response?.status === 401
+      estado === 401
         ? 'Usuario o contraseña incorrectos.'
-        : 'No se pudo conectar con el servidor. Intenta de nuevo.'
+        : estado === 429
+          ? mensajeDeError(error, 'Demasiados intentos fallidos. Espera unos minutos e intenta de nuevo.')
+          : 'No se pudo conectar con el servidor. Intenta de nuevo.'
   }
 
   return (

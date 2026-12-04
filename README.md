@@ -207,6 +207,12 @@ Administrador es global. Las cuentas no se borran: se desactivan.
 - `DEBUG`, `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, `DATABASE_URL` y
   `CORS_ALLOWED_ORIGINS` salen de `backend/.env`, que no se versiona. Sin
   `DJANGO_SECRET_KEY`, o con el texto de ejemplo `cambia-esto`, Django no arranca.
-- Toda la API exige token salvo el login (`/api/token/`) y su renovación.
+- Toda la API exige token salvo el login (`/api/token/`), su renovación y
+  el cierre de sesión (`/api/token/logout/`), que piden el refresh token.
   La documentación Swagger es pública solo con `DEBUG=True`.
-- El token de acceso dura 30 minutos y el de renovación, 1 día.
+- El token de acceso dura 30 minutos y el de renovación, 1 día. Cerrar
+  sesión pone el refresh token en la lista negra (app
+  `token_blacklist` de SimpleJWT); para borrar los vencidos:
+  `python manage.py flushexpiredtokens`.
+- Tras 5 intentos fallidos de login seguidos (mismo usuario y misma IP), el
+  login responde 429 durante 5 minutos.

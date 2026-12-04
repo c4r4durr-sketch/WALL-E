@@ -42,6 +42,9 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     # Terceros
     "rest_framework",
+    # Lista negra de refresh tokens: cerrar sesión los invalida en el
+    # servidor (trae sus propias migraciones).
+    "rest_framework_simplejwt.token_blacklist",
     "drf_spectacular",
     "corsheaders",
     # Apps propias, una por bounded context. Cada una sigue la misma
