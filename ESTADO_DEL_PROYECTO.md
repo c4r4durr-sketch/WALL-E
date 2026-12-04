@@ -132,10 +132,9 @@ Frontend: `npx tsc -b`, `npx vite build` y `npx oxlint src` sin errores ni
 avisos. Cada página se carga por ruta (`React.lazy` en `app/router.tsx`,
 skeleton mientras llega): el archivo más grande es el de librerías
 compartidas (400 kB, 133 kB gzip); antes era uno solo de 621 kB.
-`npm audit` (03/12/2026): 2 avisos en `react-router` /
-`react-router-dom` 7.x (1 alto, 1 moderado; casi todos sobre el render en
-servidor, que este proyecto no usa). Se corrigen con `npm audit fix` sin
-`--force` (sube la versión menor); queda pendiente de aprobar.
+`npm audit`: 0 vulnerabilidades (03/12/2026: `npm audit fix` sin
+`--force` subió react-router y react-router-dom 7.18.3 → 7.18.7 y
+set-cookie-parser 2.7.2 → 2.7.3; ninguna versión mayor).
 
 ## Pendiente (en orden)
 1. `docker-compose.yml`: decidir si se borra o se actualiza (hoy no refleja
