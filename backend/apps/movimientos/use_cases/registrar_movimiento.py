@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from apps.catalogo.domain.repositories import HerramientaRepository
+from apps.comun.reglas import UNIDADES_MAXIMAS_POR_OPERACION
 from apps.indicadores.domain.formulas import cajas_a_unidades, unidades_a_cajas
 from apps.usuarios.domain.entities import Actor
 from apps.usuarios.domain.repositories import SucursalRepository
@@ -29,6 +30,7 @@ from apps.usuarios.domain.value_objects import Rol
 from ..domain.entities import Movimiento
 from ..domain.exceptions import (
     AjusteNoPermitidoError,
+    CantidadExcesivaError,
     HerramientaInexistenteError,
     MotivoObligatorioError,
     StockInsuficienteError,
@@ -98,6 +100,8 @@ def _registrar(
         unidades = cajas_a_unidades(cantidad, herramienta.unidades_por_caja)
     else:
         unidades = cantidad
+    if unidades > UNIDADES_MAXIMAS_POR_OPERACION:
+        raise CantidadExcesivaError(UNIDADES_MAXIMAS_POR_OPERACION)
 
     if resta_stock(tipo):
         # Salidas y ajustes negativos pasan por el MISMO bloqueo: se toma

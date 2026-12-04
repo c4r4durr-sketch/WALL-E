@@ -37,3 +37,12 @@ class MotivoObligatorioError(Exception):
 class SucursalNoPermitidaError(Exception):
     """El usuario intenta registrar un movimiento en una sucursal que no es
     la suya (un Empleado solo opera en su propio mostrador)."""
+
+
+class CantidadExcesivaError(Exception):
+    """La operación supera el máximo de unidades permitido (en cajas, el
+    total convertido a unidades)."""
+
+    def __init__(self, maximo: int):
+        super().__init__(maximo)
+        self.maximo = maximo

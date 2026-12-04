@@ -237,3 +237,21 @@ class SupervisorEnOtraSucursalTests(APITestCase):
     def test_admin_solicita_desde_cualquier_sucursal_y_la_completa(self):
         pedida = self._solicitar(self.admin, origen=self.central, destino=self.norte).json()
         self.assertEqual(self._completar(self.admin, pedida["id"]).status_code, 200)
+
+
+class TransferenciaCantidadMaximaTests(APITestCase):
+    def setUp(self):
+        self.central = Sucursal.objects.create(nombre="Central")
+        self.norte = Sucursal.objects.create(nombre="Norte")
+        self.h = Herramienta.objects.create(codigo="T-1", nombre="Taladro", unidades_por_caja=12)
+        self.client.force_authenticate(Usuario.objects.create_user("admin_m", password="x", rol="ADMINISTRADOR"))
+        self.client.raise_request_exception = False
+
+    def test_cantidad_enorme_es_400(self):
+        for cantidad, unidad in ((10**12, "UNIDAD"), (200_000_000, "CAJA"), (100_000, "CAJA")):
+            respuesta = self.client.post(URL, {"herramienta": self.h.id, "sucursal_origen": self.central.id,
+                                               "sucursal_destino": self.norte.id, "tipo_unidad": unidad,
+                                               "cantidad": cantidad}, format="json")
+            self.assertEqual(respuesta.status_code, 400, (cantidad, unidad))
+            self.assertIn("cantidad", respuesta.json())
+        self.assertEqual(Transferencia.objects.count(), 0)

@@ -9,12 +9,14 @@ from rest_framework.response import Response
 
 from apps.catalogo.infrastructure.repositories import HerramientaRepositoryDjango
 from apps.movimientos.domain.exceptions import (
+    CantidadExcesivaError,
     HerramientaInexistenteError,
     StockInsuficienteError,
     SucursalInvalidaError,
     SucursalNoPermitidaError,
 )
 from apps.movimientos.infrastructure.repositories import MovimientoRepositoryDjango
+from apps.movimientos.interfaces.api.serializers import mensaje_cantidad_excesiva
 from apps.usuarios.domain.entities import Actor
 from apps.usuarios.infrastructure.repositories import SucursalRepositoryDjango
 
@@ -105,6 +107,8 @@ class TransferenciaViewSet(viewsets.ViewSet):
             raise ValidationError({"sucursal_origen": ["Alguna de las sucursales no existe o está inactiva."]})
         except SucursalNoPermitidaError:
             raise PermissionDenied("Solo puedes solicitar transferencias desde tu sucursal.")
+        except CantidadExcesivaError as error:
+            raise ValidationError({"cantidad": [mensaje_cantidad_excesiva(error.maximo)]})
         except StockInsuficienteError as error:
             raise ValidationError({"cantidad": [
                 f"Stock insuficiente en origen: hay {error.disponible} unidades disponibles "

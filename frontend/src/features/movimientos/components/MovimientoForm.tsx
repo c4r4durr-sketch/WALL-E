@@ -7,7 +7,7 @@ import type { TipoOperacion, TipoUnidad } from '../api/movimientosApi'
 import { useRegistrarMovimiento, useStock } from '../hooks/useMovimientos'
 import { desgloseCajas } from '../formato'
 import { erroresDelBackend } from '../errores'
-import { propsEntero, reglas, useFormulario } from '../../../shared/validacion'
+import { CANTIDAD, propsEntero, reglas, useFormulario } from '../../../shared/validacion'
 
 // Formulario de entrada/salida (HU9) para la herramienta elegida en la
 // página. Muestra el stock actual de la sucursal y, si se registra en
@@ -30,7 +30,7 @@ export function MovimientoForm({ herramienta, sucursales, sucursalFija }: Props)
   const errores = erroresDelBackend(error)
   const form = useFormulario({ sucursal: sucursalFija ? String(sucursalFija) : '', cantidad: '' }, (v) => ({
     sucursal: v.sucursal ? null : 'Selecciona una sucursal.',
-    cantidad: reglas.entero(v.cantidad),
+    cantidad: reglas.entero(v.cantidad, CANTIDAD),
   }))
   const { sucursal, cantidad } = form.valores
 
@@ -105,7 +105,7 @@ export function MovimientoForm({ herramienta, sucursales, sucursalFija }: Props)
             ayuda={unidad === 'CAJA' && cantidadNumero > 0 ? `= ${unidadesEquivalentes} unidades` : undefined}
           >
             <Input
-              {...propsEntero()}
+              {...propsEntero(CANTIDAD.min, CANTIDAD.max)}
               value={cantidad}
               onChange={(event) => { form.cambiar('cantidad', event.target.value); limpiarAvisos() }}
               onBlur={() => form.tocar('cantidad')}

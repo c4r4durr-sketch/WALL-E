@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from apps.comun.campos import EnteroEstricto
+from apps.comun.reglas import CANTIDAD_MAXIMA
 
 from ...domain.value_objects import TipoMovimiento, TipoUnidad
 
@@ -20,7 +21,7 @@ class RegistrarMovimientoSerializer(serializers.Serializer):
     )
     tipo_unidad = serializers.ChoiceField(choices=[t.value for t in TipoUnidad])
     # Entero mayor que 0: sin decimales ("2.5", "2.0") ni notación "1e3".
-    cantidad = EnteroEstricto(min_value=1)
+    cantidad = EnteroEstricto(min_value=1, max_value=CANTIDAD_MAXIMA)
 
 
 class RegistrarAjusteSerializer(serializers.Serializer):
@@ -31,7 +32,7 @@ class RegistrarAjusteSerializer(serializers.Serializer):
     sucursal = serializers.IntegerField(min_value=1)
     sentido = serializers.ChoiceField(choices=["POSITIVO", "NEGATIVO"])
     tipo_unidad = serializers.ChoiceField(choices=[t.value for t in TipoUnidad])
-    cantidad = EnteroEstricto(min_value=1)
+    cantidad = EnteroEstricto(min_value=1, max_value=CANTIDAD_MAXIMA)
     # allow_blank: el "obligatorio" lo decide el use_case (también rechaza
     # un motivo de puros espacios), con un único mensaje de negocio.
     motivo = serializers.CharField(max_length=255, allow_blank=True, required=False, default="")
@@ -68,3 +69,7 @@ class StockEnSucursalSerializer(serializers.Serializer):
     unidades = serializers.IntegerField()
     cajas_completas = serializers.IntegerField()
     unidades_sueltas = serializers.IntegerField()
+
+
+def mensaje_cantidad_excesiva(maximo: int) -> str:
+    return f"Es demasiado: una operación puede mover como máximo {maximo:,} unidades.".replace(",", ".")

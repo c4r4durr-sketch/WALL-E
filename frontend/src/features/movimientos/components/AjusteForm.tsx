@@ -7,7 +7,7 @@ import type { TipoUnidad } from '../api/movimientosApi'
 import { useRegistrarAjuste, useStock } from '../hooks/useMovimientos'
 import { desgloseCajas } from '../formato'
 import { erroresDelBackend } from '../errores'
-import { LARGO_TEXTO, propsEntero, reglas, useFormulario } from '../../../shared/validacion'
+import { CANTIDAD, LARGO_TEXTO, propsEntero, reglas, useFormulario } from '../../../shared/validacion'
 
 // Ajuste de inventario: CORRECCIÓN de stock, no una operación normal del
 // mostrador. Por eso vive en una sección aparte (ámbar, cerrada por
@@ -34,7 +34,7 @@ export function AjusteForm({ herramienta, sucursales, sucursalFija }: Props) {
   const errores = erroresDelBackend(error)
   const form = useFormulario({ sucursal: sucursalFija ? String(sucursalFija) : '', cantidad: '', motivo: '' }, (v) => ({
     sucursal: v.sucursal ? null : 'Selecciona una sucursal.',
-    cantidad: reglas.entero(v.cantidad),
+    cantidad: reglas.entero(v.cantidad, CANTIDAD),
     motivo: reglas.texto(v.motivo, { etiqueta: 'El motivo', requerido: true }),
   }))
   const { sucursal, cantidad, motivo } = form.valores
@@ -137,7 +137,7 @@ export function AjusteForm({ herramienta, sucursales, sucursalFija }: Props) {
         <div className="grid grid-cols-2 gap-4">
           <Field etiqueta="Cantidad" obligatorio error={form.error('cantidad', errores)}>
             <Input
-              {...propsEntero()}
+              {...propsEntero(CANTIDAD.min, CANTIDAD.max)}
               value={cantidad}
               onChange={(event) => { form.cambiar('cantidad', event.target.value); limpiarAvisos() }}
               onBlur={() => form.tocar('cantidad')}

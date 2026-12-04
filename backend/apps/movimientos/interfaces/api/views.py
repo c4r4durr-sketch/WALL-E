@@ -12,6 +12,7 @@ from apps.usuarios.infrastructure.repositories import SucursalRepositoryDjango
 
 from ...domain.exceptions import (
     AjusteNoPermitidoError,
+    CantidadExcesivaError,
     HerramientaInexistenteError,
     MotivoObligatorioError,
     StockInsuficienteError,
@@ -28,6 +29,7 @@ from .serializers import (
     RegistrarAjusteSerializer,
     RegistrarMovimientoSerializer,
     StockEnSucursalSerializer,
+    mensaje_cantidad_excesiva,
 )
 
 
@@ -98,6 +100,8 @@ class MovimientoViewSet(viewsets.ViewSet):
             raise PermissionDenied("Solo un Administrador o Supervisor puede registrar ajustes de stock.")
         except MotivoObligatorioError:
             raise ValidationError({"motivo": ["Indica el motivo del ajuste."]})
+        except CantidadExcesivaError as error:
+            raise ValidationError({"cantidad": [mensaje_cantidad_excesiva(error.maximo)]})
         except StockInsuficienteError as error:
             raise ValidationError({
                 "cantidad": [

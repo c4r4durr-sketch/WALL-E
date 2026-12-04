@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from apps.comun.campos import EnteroEstricto
+from apps.comun.reglas import CANTIDAD_MAXIMA
 from apps.movimientos.domain.value_objects import TipoUnidad
 
 from ...domain.value_objects import EstadoTransferencia
@@ -16,7 +17,7 @@ class SolicitarTransferenciaSerializer(serializers.Serializer):
     sucursal_destino = serializers.IntegerField(min_value=1)
     tipo_unidad = serializers.ChoiceField(choices=[t.value for t in TipoUnidad])
     # Entero mayor que 0: sin decimales ("2.5", "2.0") ni notación "1e3".
-    cantidad = EnteroEstricto(min_value=1)
+    cantidad = EnteroEstricto(min_value=1, max_value=CANTIDAD_MAXIMA)
 
 
 class RechazarTransferenciaSerializer(serializers.Serializer):

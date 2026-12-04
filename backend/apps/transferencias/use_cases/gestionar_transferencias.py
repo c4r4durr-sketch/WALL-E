@@ -25,8 +25,10 @@ from datetime import datetime
 from typing import Optional
 
 from apps.catalogo.domain.repositories import HerramientaRepository
+from apps.comun.reglas import UNIDADES_MAXIMAS_POR_OPERACION
 from apps.indicadores.domain.formulas import cajas_a_unidades
 from apps.movimientos.domain.exceptions import (
+    CantidadExcesivaError,
     HerramientaInexistenteError,
     StockInsuficienteError,
     SucursalInvalidaError,
@@ -95,6 +97,8 @@ def solicitar_transferencia(
         if tipo_unidad == TipoUnidad.CAJA
         else cantidad
     )
+    if unidades > UNIDADES_MAXIMAS_POR_OPERACION:
+        raise CantidadExcesivaError(UNIDADES_MAXIMAS_POR_OPERACION)
     # Validación temprana (sin bloqueo): avisar ya si no alcanza. La
     # definitiva, con bloqueo, se hace al completar.
     disponible = stock_disponible(movimientos, herramienta_id, sucursal_origen_id)

@@ -427,3 +427,47 @@ class AjusteSupervisorOtraSucursalTests(_ApiBase):
     def test_admin_ajusta_cualquier_sucursal(self):
         self._registrar(sucursal=self.norte.id, cantidad=10)
         self.assertEqual(self._ajustar(self.norte).status_code, 201)
+
+
+class CantidadesMaximasTests(_ApiBase):
+    """Una cantidad enorme se rechaza con 400 (antes desbordaba el entero de
+    PostgreSQL y respondía 500)."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.raise_request_exception = False
+
+    def test_cantidad_mayor_al_maximo_es_400(self):
+        from apps.comun.reglas import CANTIDAD_MAXIMA
+
+        for tipo in ("ENTRADA", "SALIDA"):
+            respuesta = self._registrar(tipo=tipo, cantidad=CANTIDAD_MAXIMA + 1)
+            self.assertEqual(respuesta.status_code, 400)
+            self.assertIn("cantidad", respuesta.json())
+        self.assertEqual(self._registrar(cantidad=200_000_000, unidad="CAJA").status_code, 400)
+
+    def test_cajas_que_convertidas_superan_el_maximo_de_unidades_es_400(self):
+        # 100.000 cajas de 12 = 1.200.000 unidades > 1.000.000.
+        respuesta = self._registrar(cantidad=100_000, unidad="CAJA")
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn("como máximo", respuesta.json()["cantidad"][0])
+        self.assertEqual(MovimientoModel.objects.count(), 0)
+
+    def test_el_maximo_exacto_se_acepta(self):
+        from apps.comun.reglas import CANTIDAD_MAXIMA
+
+        self.assertEqual(self._registrar(cantidad=CANTIDAD_MAXIMA).status_code, 201)
+
+    def test_ajuste_enorme_es_400(self):
+        for cantidad, unidad in ((10**12, "UNIDAD"), (100_000, "CAJA")):
+            respuesta = self.client.post(f"{URL}ajustes/", {
+                "herramienta": self.herramienta.id, "sucursal": self.central.id, "sentido": "POSITIVO",
+                "tipo_unidad": unidad, "cantidad": cantidad, "motivo": "Conteo",
+            }, format="json")
+            self.assertEqual(respuesta.status_code, 400)
+
+    def test_unidades_por_caja_enorme_es_400(self):
+        respuesta = self.client.patch(f"/api/catalogo/herramientas/{self.herramienta.id}/",
+                                      {"unidades_por_caja": 99_999_999_999}, format="json")
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn("unidades_por_caja", respuesta.json())
