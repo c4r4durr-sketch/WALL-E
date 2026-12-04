@@ -169,7 +169,7 @@ Cada app sigue Clean Architecture:
 ### Frontend (`frontend/src/`)
 
 ```
-app/                    router.tsx, layout/ (barra lateral), providers/ (tema, TanStack Query)
+app/                    router.tsx, layout/ (barra lateral), providers/ (tema, TanStack Query), paginas/ (404 y error)
 components/ui/          sistema de diseño: Button, Input, PasswordInput, Field, Modal, Table…
 features/<feature>/     auth, catalogo, movimientos, transferencias, promociones, proveedores,
                         dashboard, reportes, usuarios, auditoria
