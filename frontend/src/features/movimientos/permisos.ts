@@ -6,3 +6,9 @@ import { Rol } from '../../shared/types/roles'
 export function puedeAjustarStock(rol: Rol): boolean {
   return rol === Rol.ADMINISTRADOR || rol === Rol.SUPERVISOR
 }
+
+// El Supervisor ajusta solo el stock de su sucursal; el Administrador, el
+// de cualquiera (null = elige la sucursal).
+export function sucursalFijaDeAjuste(rol: Rol, sucursalId: number | null): number | null {
+  return rol === Rol.SUPERVISOR ? sucursalId : null
+}

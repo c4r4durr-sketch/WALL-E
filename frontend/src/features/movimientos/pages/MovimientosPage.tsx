@@ -11,7 +11,7 @@ import { HistorialMovimientos } from '../components/HistorialMovimientos'
 import { AjusteForm } from '../components/AjusteForm'
 import { useStock } from '../hooks/useMovimientos'
 import { desgloseCajas } from '../formato'
-import { puedeAjustarStock } from '../permisos'
+import { puedeAjustarStock, sucursalFijaDeAjuste } from '../permisos'
 import type { Herramienta } from '../../catalogo/api/catalogoApi'
 
 // Entradas y salidas de inventario (HU9) + historial y stock por
@@ -54,6 +54,7 @@ export function MovimientosPage() {
   const herramienta = herramientas?.find((h) => h.id === herramientaId) ?? null
   const sucursalFija = session?.rol === Rol.EMPLEADO ? session.sucursal_id : null
   const puedeAjustar = session ? puedeAjustarStock(session.rol) : false
+  const sucursalAjuste = session ? sucursalFijaDeAjuste(session.rol, session.sucursal_id) : null
 
   return (
     <>
@@ -110,7 +111,7 @@ export function MovimientosPage() {
           <div className="space-y-5">
             {/* key: al cambiar de herramienta el formulario arranca limpio */}
             <MovimientoForm key={herramienta.id} herramienta={herramienta} sucursales={sucursales} sucursalFija={sucursalFija} />
-            {puedeAjustar && <AjusteForm key={`ajuste-${herramienta.id}`} herramienta={herramienta} sucursales={sucursales} />}
+            {puedeAjustar && <AjusteForm key={`ajuste-${herramienta.id}`} herramienta={herramienta} sucursales={sucursales} sucursalFija={sucursalAjuste} />}
           </div>
           <div className="space-y-5">
             <StockPorSucursal herramienta={herramienta} />

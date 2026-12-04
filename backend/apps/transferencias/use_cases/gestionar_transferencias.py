@@ -7,10 +7,12 @@ Django. La validación de stock, el bloqueo y el registro de movimientos NO
 se reimplementan acá: se reutilizan los use cases de movimientos.
 
 Flujo:
-  1. SOLICITAR (cualquier rol; un Empleado solo desde su sucursal): queda
+  1. SOLICITAR (cualquier rol; Empleado y Supervisor solo desde su
+     sucursal, el Administrador desde cualquiera): queda
      PENDIENTE. Se valida que haya stock en origen en ese momento, pero el
      stock todavía no se mueve.
-  2. COMPLETAR (Administrador/Supervisor): se registran en una sola
+  2. COMPLETAR (Administrador/Supervisor; un Supervisor nunca completa
+     una transferencia que pidió él mismo): se registran en una sola
      operación la salida en origen y la entrada en destino. El stock se
      vuelve a validar con bloqueo: si ya no alcanza (hubo ventas desde la
      solicitud), no se mueve nada.
@@ -42,6 +44,7 @@ from apps.usuarios.domain.value_objects import Rol
 
 from ..domain.entities import Transferencia
 from ..domain.exceptions import (
+    AutoaprobacionNoPermitidaError,
     MismaSucursalError,
     MotivoRechazoObligatorioError,
     ResolucionNoPermitidaError,
@@ -52,6 +55,8 @@ from ..domain.repositories import TransferenciaRepository
 from ..domain.value_objects import EstadoTransferencia
 
 ROLES_QUE_RESUELVEN = frozenset({Rol.ADMINISTRADOR, Rol.SUPERVISOR})
+# Tienen sucursal fija: solo piden que salga mercadería de la suya.
+ROLES_CON_SUCURSAL_FIJA = frozenset({Rol.EMPLEADO, Rol.SUPERVISOR})
 
 
 def solicitar_transferencia(
@@ -79,8 +84,9 @@ def solicitar_transferencia(
         if sucursal is None or not sucursal.activa:
             raise SucursalInvalidaError(sucursal_id)
 
-    # Un Empleado solo puede pedir que salga mercadería de SU sucursal.
-    if Rol(actor.rol) == Rol.EMPLEADO and actor.sucursal_id != sucursal_origen_id:
+    # Empleado y Supervisor solo pueden pedir que salga mercadería de SU
+    # sucursal: el stock de la otra no lo comprometen ellos.
+    if Rol(actor.rol) in ROLES_CON_SUCURSAL_FIJA and actor.sucursal_id != sucursal_origen_id:
         raise SucursalNoPermitidaError(sucursal_origen_id)
 
     tipo_unidad = TipoUnidad(tipo_unidad)
@@ -133,6 +139,10 @@ def completar_transferencia(
     """Quien llama debe envolverlo en UNA transacción: bloquear la
     transferencia, mover el stock y marcarla COMPLETADA van juntos."""
     transferencia = _pendiente_para_resolver(transferencias, actor, transferencia_id)
+    # Quien pide no se aprueba a sí mismo (sí puede rechazarla, que
+    # equivale a cancelar su propio pedido).
+    if Rol(actor.rol) == Rol.SUPERVISOR and transferencia.usuario_id == actor.usuario_id:
+        raise AutoaprobacionNoPermitidaError()
     salida, entrada = registrar_movimientos_de_transferencia(
         movimientos, herramientas, sucursales, actor,
         transferencia.herramienta_id,

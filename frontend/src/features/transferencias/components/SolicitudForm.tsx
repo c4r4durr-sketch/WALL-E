@@ -19,7 +19,7 @@ import { propsEntero, reglas, useFormulario } from '../../../shared/validacion'
 interface Props {
   herramientas: Herramienta[]
   sucursales: Sucursal[]
-  // Empleado: el origen es siempre su sucursal.
+  // Empleado y Supervisor: el origen es siempre su sucursal.
   origenFijo: number | null
 }
 

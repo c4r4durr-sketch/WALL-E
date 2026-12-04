@@ -42,6 +42,9 @@ interface Props {
   herramientas: Herramienta[]
   sucursales: Sucursal[]
   puedeResolver: boolean
+  // Si quien mira puede completar esta transferencia (un Supervisor no
+  // completa las que pidió él mismo).
+  puedeCompletar: (t: Transferencia) => boolean
 }
 
 function mensajeError(error: unknown): string | null {
@@ -50,7 +53,7 @@ function mensajeError(error: unknown): string | null {
   return e.detail ?? e.motivo ?? 'No se pudo resolver la transferencia.'
 }
 
-function FilaAcciones({ t }: { t: Transferencia }) {
+function FilaAcciones({ t, puedeCompletar }: { t: Transferencia; puedeCompletar: boolean }) {
   const completar = useCompletarTransferencia()
   const rechazar = useRechazarTransferencia()
   const [rechazando, setRechazando] = useState(false)
@@ -92,10 +95,14 @@ function FilaAcciones({ t }: { t: Transferencia }) {
         </div>
       ) : (
         <div className="flex flex-col items-stretch gap-1.5">
-          <Button tamano="sm" disabled={ocupado} cargando={completar.isPending} icono={<Check size={14} aria-hidden />}
-            onClick={() => completar.mutate(t.id)}>
-            Completar
-          </Button>
+          {puedeCompletar ? (
+            <Button tamano="sm" disabled={ocupado} cargando={completar.isPending} icono={<Check size={14} aria-hidden />}
+              onClick={() => completar.mutate(t.id)}>
+              Completar
+            </Button>
+          ) : (
+            <p className="max-w-36 text-xs text-softink">La aprueba el Administrador o el Supervisor de la otra sucursal.</p>
+          )}
           <Button tamano="sm" variante="ghost" peligro disabled={ocupado} icono={<X size={14} aria-hidden />}
             onClick={() => { setRechazando(true); completar.reset() }}>
             Rechazar
@@ -107,7 +114,7 @@ function FilaAcciones({ t }: { t: Transferencia }) {
   )
 }
 
-export function TablaTransferencias({ herramientas, sucursales, puedeResolver }: Props) {
+export function TablaTransferencias({ herramientas, sucursales, puedeResolver, puedeCompletar }: Props) {
   const [filtro, setFiltro] = useState<'PENDIENTE' | 'TODAS'>('PENDIENTE')
   const { data: transferencias, isLoading, isError } = useTransferencias(filtro === 'TODAS' ? undefined : filtro)
   const herramienta = (id: number) => herramientas.find((h) => h.id === id)
@@ -177,7 +184,7 @@ export function TablaTransferencias({ herramientas, sucursales, puedeResolver }:
                     {t.usuario_username}
                     {t.resuelto_por_username && <span className="block">→ {t.resuelto_por_username}</span>}
                   </Td>
-                  {puedeResolver && <Td>{t.estado === 'PENDIENTE' ? <FilaAcciones t={t} /> : null}</Td>}
+                  {puedeResolver && <Td>{t.estado === 'PENDIENTE' ? <FilaAcciones t={t} puedeCompletar={puedeCompletar(t)} /> : null}</Td>}
                 </Tr>
               )
             })}

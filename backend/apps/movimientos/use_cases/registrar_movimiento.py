@@ -11,7 +11,8 @@ Reglas:
     indicadores/domain/formulas.py, no reimplementa la conversión);
   - una SALIDA o un AJUSTE_NEGATIVO nunca deja el stock de la sucursal
     en negativo;
-  - los ajustes son solo para Administrador/Supervisor y llevan motivo;
+  - los ajustes son solo para Administrador/Supervisor y llevan motivo; el
+    Supervisor ajusta solo en su sucursal;
   - un Empleado solo registra movimientos en su propia sucursal;
   - la sucursal debe existir y estar activa.
 """
@@ -180,6 +181,10 @@ def registrar_ajuste(
     (usa el mismo bloqueo y validación que una salida)."""
     if Rol(actor.rol) not in ROLES_QUE_AJUSTAN:
         raise AjusteNoPermitidoError()
+    # Corregir el stock de otra sucursal le toca a su Supervisor o al
+    # Administrador (igual que las promociones y el cierre diario).
+    if Rol(actor.rol) == Rol.SUPERVISOR and actor.sucursal_id != sucursal_id:
+        raise SucursalNoPermitidaError(sucursal_id)
     motivo = (motivo or "").strip()
     if not motivo:
         raise MotivoObligatorioError()

@@ -19,18 +19,20 @@ import { LARGO_TEXTO, propsEntero, reglas, useFormulario } from '../../../shared
 interface Props {
   herramienta: Herramienta
   sucursales: Sucursal[]
+  // Supervisor: solo ajusta su sucursal.
+  sucursalFija: number | null
 }
 
 type Sentido = 'POSITIVO' | 'NEGATIVO'
 
-export function AjusteForm({ herramienta, sucursales }: Props) {
+export function AjusteForm({ herramienta, sucursales, sucursalFija }: Props) {
   const [abierto, setAbierto] = useState(false)
   const [sentido, setSentido] = useState<Sentido>('NEGATIVO')
   const [unidad, setUnidad] = useState<TipoUnidad>('UNIDAD')
   const { data: stock } = useStock(herramienta.id)
   const { mutate, isPending, error, isSuccess, reset } = useRegistrarAjuste()
   const errores = erroresDelBackend(error)
-  const form = useFormulario({ sucursal: '', cantidad: '', motivo: '' }, (v) => ({
+  const form = useFormulario({ sucursal: sucursalFija ? String(sucursalFija) : '', cantidad: '', motivo: '' }, (v) => ({
     sucursal: v.sucursal ? null : 'Selecciona una sucursal.',
     cantidad: reglas.entero(v.cantidad),
     motivo: reglas.texto(v.motivo, { etiqueta: 'El motivo', requerido: true }),
@@ -121,6 +123,7 @@ export function AjusteForm({ herramienta, sucursales }: Props) {
         <Field etiqueta="Sucursal" obligatorio ayuda={ayudaSucursal} error={errorSucursal}>
           <Select
             value={sucursal}
+            disabled={sucursalFija !== null}
             onChange={(event) => { form.cambiar('sucursal', event.target.value); limpiarAvisos() }}
             onBlur={() => form.tocar('sucursal')}
           >

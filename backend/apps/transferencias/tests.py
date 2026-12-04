@@ -178,3 +178,62 @@ class TransferenciaApiTests(APITestCase):
                 respuesta = self.client.post(f"{URL}{transferencia}/rechazar/", {"motivo": motivo}, format="json")
                 self.assertEqual(respuesta.status_code, 400)
                 self.assertIn("motivo", respuesta.json())
+
+
+class SupervisorEnOtraSucursalTests(APITestCase):
+    """El Supervisor tiene sucursal fija: solo pide transferencias desde la
+    suya y nunca completa una que pidió él mismo (la aprueba el
+    Administrador o el Supervisor de la otra sucursal)."""
+
+    def setUp(self):
+        self.central = Sucursal.objects.create(nombre="Central")
+        self.norte = Sucursal.objects.create(nombre="Norte")
+        self.h = Herramienta.objects.create(codigo="T-1", nombre="Taladro", unidades_por_caja=12)
+        self.admin = Usuario.objects.create_user("admin_s", password="x", rol="ADMINISTRADOR")
+        self.sup_central = Usuario.objects.create_user("sup_c", password="x", rol="SUPERVISOR", sucursal=self.central)
+        self.sup_norte = Usuario.objects.create_user("sup_n", password="x", rol="SUPERVISOR", sucursal=self.norte)
+        for sucursal in (self.central, self.norte):
+            Movimiento.objects.create(herramienta=self.h, sucursal=sucursal, usuario=self.admin,
+                                      tipo_movimiento="ENTRADA", tipo_unidad="UNIDAD", cantidad=30, cantidad_unidades=30)
+
+    def _solicitar(self, usuario, origen, destino, cantidad=10):
+        self.client.force_authenticate(usuario)
+        return self.client.post(URL, {"herramienta": self.h.id, "sucursal_origen": origen.id,
+                                      "sucursal_destino": destino.id, "tipo_unidad": "UNIDAD",
+                                      "cantidad": cantidad}, format="json")
+
+    def _completar(self, usuario, transferencia_id):
+        self.client.force_authenticate(usuario)
+        return self.client.post(f"{URL}{transferencia_id}/completar/")
+
+    def test_supervisor_no_solicita_desde_una_sucursal_ajena(self):
+        respuesta = self._solicitar(self.sup_norte, origen=self.central, destino=self.norte)
+        self.assertEqual(respuesta.status_code, 403)
+        self.assertEqual(Transferencia.objects.count(), 0)
+
+    def test_supervisor_solicita_desde_su_sucursal(self):
+        self.assertEqual(self._solicitar(self.sup_norte, origen=self.norte, destino=self.central).status_code, 201)
+
+    def test_supervisor_no_completa_la_que_pidio_el_mismo(self):
+        pedida = self._solicitar(self.sup_norte, origen=self.norte, destino=self.central).json()
+        respuesta = self._completar(self.sup_norte, pedida["id"])
+        self.assertEqual(respuesta.status_code, 403)
+        self.assertIn("solicitaste", respuesta.json()["detail"])
+        self.assertEqual(Transferencia.objects.get().estado, "PENDIENTE")
+        self.assertEqual(Movimiento.objects.filter(tipo_movimiento__startswith="TRANSFERENCIA").count(), 0)
+
+    def test_la_completa_el_supervisor_de_la_otra_sucursal_o_el_admin(self):
+        primera = self._solicitar(self.sup_norte, origen=self.norte, destino=self.central).json()
+        self.assertEqual(self._completar(self.sup_central, primera["id"]).status_code, 200)
+        segunda = self._solicitar(self.sup_norte, origen=self.norte, destino=self.central).json()
+        self.assertEqual(self._completar(self.admin, segunda["id"]).status_code, 200)
+
+    def test_supervisor_puede_rechazar_su_propio_pedido(self):
+        pedida = self._solicitar(self.sup_norte, origen=self.norte, destino=self.central).json()
+        respuesta = self.client.post(f"{URL}{pedida['id']}/rechazar/", {"motivo": "Me equivoqué"}, format="json")
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.json()["estado"], "RECHAZADA")
+
+    def test_admin_solicita_desde_cualquier_sucursal_y_la_completa(self):
+        pedida = self._solicitar(self.admin, origen=self.central, destino=self.norte).json()
+        self.assertEqual(self._completar(self.admin, pedida["id"]).status_code, 200)

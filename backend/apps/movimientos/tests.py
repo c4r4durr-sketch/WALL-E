@@ -398,3 +398,32 @@ class ValidacionMovimientosApiTests(_ApiBase):
                 respuesta = self._ajustar(motivo=motivo)
                 self.assertEqual(respuesta.status_code, 400)
                 self.assertIn("motivo", respuesta.json())
+
+
+class AjusteSupervisorOtraSucursalTests(_ApiBase):
+    """El Supervisor corrige stock solo en su sucursal; el Administrador,
+    en cualquiera."""
+
+    def _ajustar(self, sucursal, sentido="NEGATIVO"):
+        return self.client.post(f"{URL}ajustes/", {
+            "herramienta": self.herramienta.id, "sucursal": sucursal.id,
+            "sentido": sentido, "tipo_unidad": "UNIDAD", "cantidad": 5, "motivo": "Conteo físico",
+        }, format="json")
+
+    def test_supervisor_no_ajusta_otra_sucursal(self):
+        self._registrar(sucursal=self.norte.id, cantidad=10)
+        self.client.force_authenticate(self.supervisor)  # Supervisor de Central
+        for sentido in ("NEGATIVO", "POSITIVO"):
+            respuesta = self._ajustar(self.norte, sentido)
+            self.assertEqual(respuesta.status_code, 403)
+            self.assertIn("tu sucursal", respuesta.json()["detail"])
+        self.assertEqual(MovimientoModel.objects.filter(tipo_movimiento__startswith="AJUSTE").count(), 0)
+
+    def test_supervisor_ajusta_su_sucursal(self):
+        self._registrar(sucursal=self.central.id, cantidad=10)
+        self.client.force_authenticate(self.supervisor)
+        self.assertEqual(self._ajustar(self.central).status_code, 201)
+
+    def test_admin_ajusta_cualquier_sucursal(self):
+        self._registrar(sucursal=self.norte.id, cantidad=10)
+        self.assertEqual(self._ajustar(self.norte).status_code, 201)

@@ -19,6 +19,7 @@ from apps.usuarios.domain.entities import Actor
 from apps.usuarios.infrastructure.repositories import SucursalRepositoryDjango
 
 from ...domain.exceptions import (
+    AutoaprobacionNoPermitidaError,
     MismaSucursalError,
     MotivoRechazoObligatorioError,
     ResolucionNoPermitidaError,
@@ -118,6 +119,11 @@ class TransferenciaViewSet(viewsets.ViewSet):
                 transferencia = ejecutar()
         except ResolucionNoPermitidaError:
             raise PermissionDenied("Solo un Administrador o Supervisor puede completar o rechazar transferencias.")
+        except AutoaprobacionNoPermitidaError:
+            raise PermissionDenied(
+                "No puedes completar una transferencia que solicitaste tú: la aprueba el Administrador "
+                "o el Supervisor de la otra sucursal."
+            )
         except TransferenciaNoEncontradaError:
             raise NotFound("No existe esa transferencia.")
         except TransferenciaYaResueltaError as error:

@@ -187,9 +187,9 @@ Las reglas visuales están en `docs/DISENO.md`.
 |---|:-:|:-:|:-:|
 | Ver panel, catálogo, stock, indicadores (EOQ, ROP, ABC), proveedores y promociones | ✔ | ✔ | ✔ |
 | Registrar entradas y salidas | Todas las sucursales | Todas las sucursales | Solo su sucursal |
-| Registrar ajustes de stock (con motivo) | ✔ | ✔ | — |
-| Solicitar transferencias | ✔ | ✔ | Solo desde su sucursal |
-| Completar o rechazar transferencias | ✔ | ✔ | — |
+| Registrar ajustes de stock (con motivo) | Todas las sucursales | Su sucursal | — |
+| Solicitar transferencias | Desde cualquier sucursal | Solo desde su sucursal | Solo desde su sucursal |
+| Completar o rechazar transferencias | ✔ | ✔ (no completa las que pidió él) | — |
 | Crear, editar y borrar herramientas | ✔ | ✔ (sin cambiar el costo) | — |
 | Cambiar el costo unitario | ✔ | — | — |
 | Poner y quitar promociones | Todas las sucursales | Su sucursal | — |
