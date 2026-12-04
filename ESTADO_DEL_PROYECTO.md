@@ -4,10 +4,10 @@
 > nuevo, leer esto primero. Se actualiza en el mismo commit que cambia algo
 > importante. Versiones exactas del stack: ver `STACK_VERSIONES.md`.
 >
-> **Última actualización: 27/10/2026, Sprint 4** (semana 9 del
-> cronograma). Rama de trabajo: `sprint4`, salida de `sprint3-cierre`
-> (donde quedó fusionada la fase 1 de diseño). Todo solo en local, sin
-> push. Reglas visuales: `docs/DISENO.md`.
+> **Última actualización: 03/12/2026**, tras la auditoría previa al
+> tribunal (`docs/AUDITORIA_TRIBUNAL.md`). Rama de trabajo:
+> `auditoria-tribunal`, salida de `main`, sin push. Reglas visuales:
+> `docs/DISENO.md`. Guía para la defensa: `docs/GUIA_DE_ESTUDIO.md`.
 
 ## Equipo y materia
 Proyecto académico (Programación III y Análisis y Diseño II) para una
@@ -29,6 +29,17 @@ Beymar = frontend. Repo: `github.com/c4r4durr-sketch/WALL-E`, rama `main`.
 | 9–10 | HU8 proveedores, HU14 cierre diario, HU13 pantalla de historial | ✅ adelantado (bloque e-g) |
 | — | Adelanto Sprint 4: HU22, HU23, HU25 | ✅ (rama `sprint4`) |
 | — | Adelanto Sprint 5: HU21 | ✅ (rama `sprint4`) |
+| 14 | Auditoría previa al tribunal, Tanda 1 (seguridad, permisos del Supervisor, topes, 404, documentos) | ✅ (rama `auditoria-tribunal`) |
+
+## Estado de las historias (verificado en el código, 03/12/2026)
+
+**24 hechas, 2 parciales y 1 pendiente** (de 27).
+
+| Estado | Historias |
+|---|---|
+| ✅ Hechas | HU1–HU9, HU11–HU14, HU16–HU24, HU26, HU27 |
+| 🟡 Parcial | **HU15**: costo de pedido (S) y de almacenamiento (H) por herramienta, pero no hay un registro de gastos de importación (flete, aduana). **HU25**: Excel en Cierre diario, Antigüedad, ABC y Reportes; falta en Productos para pedir, Reposición e Historial |
+| ⬜ Pendiente | **HU10**: ingreso de mercadería por lote (hoy cada entrada se registra por separado) |
 
 ## Entorno real de esta máquina (verificado 22/09/2026)
 - **PostgreSQL 18.6 nativo** (servicio de Windows `postgresql-x64-18`) en
@@ -73,19 +84,19 @@ Beymar = frontend. Repo: `github.com/c4r4durr-sketch/WALL-E`, rama `main`.
   Iconos con `lucide-react` (sin emojis); solo escritorio. TypeScript
   `strict`, sin `any`. Fechas en hora de La Paz con `shared/formato`.
 
-## Qué funciona hoy (en `sprint4`)
+## Qué funciona hoy (en `auditoria-tribunal`)
 
 | Módulo | Backend | Frontend |
 |---|---|---|
-| **Login JWT** | `POST /api/token/`, `/api/token/refresh/`; el token lleva rol y sucursal | Login, rutas protegidas por sesión y por rol, **refresh automático** del access (30 min) mientras el refresh (1 día) siga vigente |
+| **Login JWT** (HU1/HU2) | `POST /api/token/`, `/api/token/refresh/` y `/api/token/logout/` (pone el refresh en la lista negra, app `token_blacklist`); el token lleva rol y sucursal. Tras 5 intentos fallidos (usuario + IP), 429 durante 5 minutos | Login (con el aviso del 429), rutas protegidas por sesión y por rol, **refresh automático** del access (30 min) mientras el refresh (1 día) siga vigente; cerrar sesión avisa al backend. Página 404 dentro del marco |
 | **Usuarios** (HU3/HU4/HU5) | Use case `gestionar_usuarios.py`, solo Admin: crear, editar, desactivar (no hay DELETE: 405), `POST /usuarios/<id>/restablecer-password/`. Sucursal activa obligatoria para Supervisor y Empleado; username único sin mayúsculas; política de contraseñas de Django (en español); nadie se desactiva ni se quita el rol a sí mismo y siempre queda un Admin activo (409) | `/usuarios` (lista, editar, restablecer contraseña, desactivar/activar) y `/usuarios/nuevo`, solo Admin |
-| **Auditoría** (HU13) | App `auditoria` (4 capas): signals guardan INSERT/UPDATE/DELETE de Usuario, Sucursal, Herramienta, Proveedor, Movimiento, Transferencia con autor y datos antes/después (sin contraseñas). `GET /api/auditoria/historial/` (filtros por días, usuario, tabla, acción; paginado; campos cambiados) y `.../opciones/`. Admin y Supervisor; Empleado 403; solo lectura | `/historial` (Admin y Supervisor): filtros, paginación y detalle antes/después. También en `/admin/` |
+| **Auditoría** (HU13) | App `auditoria` (4 capas): signals guardan INSERT/UPDATE/DELETE de Usuario, Sucursal, Herramienta, Proveedor, Movimiento, Transferencia y Promoción con autor y datos antes/después. La contraseña nunca se guarda: un cambio o restablecimiento queda como `password: (oculta) → (cambiada)`. `GET /api/auditoria/historial/` (filtros por días, usuario, tabla, acción; paginado; campos cambiados) y `.../opciones/`. Admin y Supervisor; Empleado 403; solo lectura | `/historial` (Admin y Supervisor): filtros, paginación y detalle antes/después. También en `/admin/` (solo lectura) |
 | **Proveedores** (HU8) | App `proveedores` (4 capas). CRUD `/api/proveedores/` con `?buscar=` y `?activos=`; nombre único sin mayúsculas, teléfono obligatorio (7–15 dígitos), correo opcional. Solo el Admin escribe (403), todos consultan. Con herramientas asociadas no se elimina (409): se desactiva. Herramienta → proveedor (opcional, solo activos) | `/proveedores`: búsqueda, alta, edición, activar/desactivar, eliminar sin herramientas; selector y columna de proveedor en el catálogo |
-| **Catálogo** (HU6/HU7) | CRUD real con use cases; código único, caja ≥ 1 unidad, datos EOQ/ROP opcionales. Admin/Supervisor escriben, Empleado solo lee (403). **Costo unitario** (HU7): > 0, solo el Admin lo cambia (403), no se puede quitar; cada cambio va a `historial_costos` en la misma transacción; `GET /catalogo/herramientas/<id>/historial-costos/`. Borrar una herramienta con movimientos o historial de costos → **409** | `/catalogo`: alta, edición, borrado con confirmación, columna de costo y panel de historial de costos (todos los roles); el Supervisor ve el costo deshabilitado |
-| **Movimientos** (HU9/HU11) | Entrada, salida, **ajuste** (+/−, motivo obligatorio, solo Admin/Supervisor). Conversión caja→unidad. **Nunca stock negativo** (bloqueo `select_for_update`). Stock derivado de los movimientos. Inmutables para todos (405, `/admin/` solo lectura). Empleado solo opera en su sucursal | `/movimientos`: registro, sección de ajuste aparte, stock por sucursal e historial con motivo |
+| **Catálogo** (HU6/HU7) | CRUD real con use cases; código único, caja ≥ 1 unidad, datos EOQ/ROP opcionales. Admin/Supervisor escriben, Empleado solo lee (403). **Costo unitario** (HU7): > 0, solo el Admin lo cambia (403), no se puede quitar; cada cambio va a `historial_costos` en la misma transacción; `GET /catalogo/herramientas/<id>/historial-costos/`. Borrar una herramienta con movimientos o historial de costos → **409**. En `/admin/`, herramientas e historial de costos son de solo lectura | `/catalogo`: alta, edición, borrado con confirmación, columna de costo y panel de historial de costos (todos los roles); el Supervisor ve el costo deshabilitado |
+| **Movimientos** (HU9/HU11) | Entrada, salida, **ajuste** (+/−, motivo obligatorio, solo Admin/Supervisor). Conversión caja→unidad. **Nunca stock negativo** (bloqueo `select_for_update`). Stock derivado de los movimientos. Inmutables para todos (405, `/admin/` solo lectura). Empleado solo opera en su sucursal; el Supervisor solo ajusta en la suya. Tope por operación: 100.000 (unidades o cajas) y 1.000.000 unidades ya convertidas → 400 | `/movimientos`: registro, sección de ajuste aparte, stock por sucursal e historial con motivo |
 | **Fórmulas** | `indicadores/domain/formulas.py`: EOQ, ROP, ajuste a cajas, cajas↔unidades (probadas) | — |
-| **Transferencias** (HU12) | Solicitar (cualquier rol; Empleado solo desde su sucursal) → PENDIENTE sin mover stock. Admin/Supervisor COMPLETAN (salida en origen + entrada en destino, misma validación y bloqueo de stock; si ya no alcanza → 409) o RECHAZAN con motivo. No se completa dos veces (bloqueo). Sin editar ni borrar | `/transferencias`: solicitud, pendientes/todas, completar y rechazar en la fila |
-| **Indicadores** (HU17–HU21) | `GET /api/indicadores/eoq/<id>/` (EOQ con D/S/H del catálogo, ajustado a cajas, + demanda observada de 12 meses), `rop/<id>/` (ROP vs stock total, `requiere_reorden`), `abc/` (por unidades vendidas en 12 meses: A < 80 % acumulado previo, B < 95 %, C resto y sin ventas). Si faltan datos: 200 con `null` + `datos_faltantes`. **HU21**: EOQ, ROP y panel usan automáticamente lo vendido en 12 meses (`fuente_demanda` = OBSERVADA); sin ventas, la demanda estimada del catálogo (ESTIMADA) | `/indicadores`: tabla ABC; al elegir una herramienta, "cuánto pedir" (EOQ) y "cuándo pedir" (ROP), con la demanda usada |
+| **Transferencias** (HU12) | Solicitar (cualquier rol; Empleado y Supervisor solo desde su sucursal, el Admin desde cualquiera) → PENDIENTE sin mover stock. Admin/Supervisor COMPLETAN (un Supervisor no completa las que pidió él: 403) (salida en origen + entrada en destino, misma validación y bloqueo de stock; si ya no alcanza → 409) o RECHAZAN con motivo. No se completa dos veces (bloqueo). Sin editar ni borrar | `/transferencias`: solicitud, pendientes/todas, completar y rechazar en la fila |
+| **Indicadores** (HU17–HU21) | `GET /api/indicadores/eoq/<id>/` (EOQ con S/H del catálogo y la D de HU21, ajustado a cajas), `rop/<id>/` (ROP vs stock total, `requiere_reorden`), `abc/` (por unidades vendidas en 12 meses: A < 80 % acumulado previo, B < 95 %, C resto y sin ventas). Si faltan datos: 200 con `null` + `datos_faltantes`. **HU21**: EOQ, ROP y panel usan automáticamente lo vendido en 12 meses (`fuente_demanda` = OBSERVADA); sin ventas, la demanda estimada del catálogo (ESTIMADA) | `/indicadores`: tabla ABC; al elegir una herramienta, "cuánto pedir" (EOQ) y "cuándo pedir" (ROP), con la demanda usada |
 | **Cierre diario** (HU14) | `GET /api/indicadores/cierre-diario/?sucursal=&fecha=`: movimientos del día en hora de La Paz, totales por tipo, salidas destacadas. Admin cualquier sucursal, Supervisor la suya, Empleado 403; fecha futura 400 | `/cierre-diario` (Admin y Supervisor): fecha y sucursal, tarjetas de totales, tabla y aviso si no hubo salidas |
 | **Antigüedad del stock** (HU22) | `GET /api/indicadores/antiguedad/?sucursal=&dias_minimos=`: por herramienta y sucursal con stock, días sin venta, tramo (0–30, 31–40, 41–90, más de 90), estancada (> 40 días) y valor inmovilizado (stock × costo unitario). Admin todas o una sucursal, Supervisor la suya, Empleado 403. Misma regla que el panel (`domain/antiguedad.py`) | `/antiguedad` (Admin y Supervisor, grupo Análisis): sucursal, rango de días, tarjetas y tabla por tramo |
 | **Promociones** (HU23) | Tabla `promociones` (catalogo, `0007`); reglas en `indicadores/use_cases/promociones.py`. `GET /api/indicadores/promociones/?vigentes=` (todos), `POST` (Admin en cualquier sucursal, Supervisor en la suya; solo herramientas estancadas en esa sucursal; descuento opcional 1–90 %, `0008`; desde hoy hasta `fecha_fin`; una vigente por herramienta y sucursal → 409), `POST .../<id>/terminar/` (quitarla; mismos permisos). Sin editar ni borrar; auditadas | `/promociones` (todos; quitar: Admin y Supervisor de esa sucursal), botón "Promocionar" en `/antiguedad` y etiqueta en catálogo y panel |
@@ -122,9 +133,10 @@ Frontend: `npx tsc -b`, `npx vite build` y `npx oxlint src` sin errores ni
 avisos. Cada página se carga por ruta (`React.lazy` en `app/router.tsx`,
 skeleton mientras llega): el archivo más grande es el de librerías
 compartidas (400 kB, 133 kB gzip); antes era uno solo de 621 kB.
-`npm audit`: 0 vulnerabilidades (27/10: `npm audit fix` sin `--force`
-subió vite 8.2.2 → 8.3.5, follow-redirects 1.16.0 → 1.16.2 y
-source-map-js 1.2.1 → 1.2.2; ninguna versión mayor).
+`npm audit` (03/12/2026): 2 avisos en `react-router` /
+`react-router-dom` 7.x (1 alto, 1 moderado; casi todos sobre el render en
+servidor, que este proyecto no usa). Se corrigen con `npm audit fix` sin
+`--force` (sube la versión menor); queda pendiente de aprobar.
 
 ## Pendiente (en orden)
 1. `docker-compose.yml`: decidir si se borra o se actualiza (hoy no refleja
@@ -145,12 +157,14 @@ source-map-js 1.2.1 → 1.2.2; ninguna versión mayor).
 - Cada movimiento guarda `cantidad_unidades` al registrarse (cambiar el
   tamaño de caja no altera el stock histórico).
 - Los ajustes y las transferencias no cuentan como demanda para EOQ/ABC.
-- EOQ/ROP usan la demanda anual **estimada** del catálogo (la misma del panel);
-  la demanda observada (ventas de 12 meses) se muestra al lado para comparar.
-- HU21: "actualizar la demanda" reemplaza `demanda_anual` por las ventas
-  de los últimos 12 meses **sin anualizar** (con menos de un año de
-  historia, la pantalla avisa y decide el usuario). Sin ventas no se
-  actualiza (409). Admin y Supervisor, como el resto del catálogo.
+- HU21: EOQ, ROP, el panel y la reposición usan **automáticamente** la
+  demanda **observada**: las salidas reales de los últimos 12 meses, tal
+  cual, sin anualizar (`fuente_demanda = OBSERVADA`). Solo si no hubo
+  ventas en ese período se usa la demanda **estimada** del catálogo
+  (`ESTIMADA`). La regla está en `indicadores/domain/formulas.py`
+  (`demanda_para_formulas`). Ya no existe el botón ni el endpoint de
+  "actualizar la demanda" (responde 404): `demanda_anual` del catálogo no
+  se sobrescribe.
 - ABC por **unidades vendidas** (se decidió antes de HU7; pasar a valor está
   anotado en `docs/CAMBIOS_PARA_EL_INFORME.md`). Una
   herramienta es A si el acumulado *anterior* a ella es < 80 % (la más
@@ -184,6 +198,11 @@ source-map-js 1.2.1 → 1.2.2; ninguna versión mayor).
 # Frontend (desde frontend/)
 npm run dev                                            # :5173, proxy /api -> :8000
 ```
+Rama `auditoria-tribunal`: correr `migrate` (suma las tablas de
+`token_blacklist`, la lista negra de SimpleJWT) y poner en `backend/.env`
+una `DJANGO_SECRET_KEY` nueva: con el texto de ejemplo `cambia-esto` el
+backend no arranca.
+
 Después de cada `git pull`: correr `migrate` y, si cambió
 `requirements.txt` o `package.json`, `pip install -r requirements.txt` y
 `npm install`. Sprint 4 suma `catalogo.0007_promociones` (tabla nueva, no
