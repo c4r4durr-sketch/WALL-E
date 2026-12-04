@@ -6,6 +6,7 @@ docs). Ninguna regla de negocio vive acá: eso está en domain/ y use_cases/
 de cada app.
 """
 
+import sys
 from datetime import timedelta
 from pathlib import Path
 
@@ -125,6 +126,12 @@ AUTH_PASSWORD_VALIDATORS = [
     # seguridad del frontend (components/ui/PasswordStrength.tsx).
     {"NAME": "apps.usuarios.infrastructure.validadores.ComplejidadPasswordValidator"},
 ]
+
+# Solo al correr "manage.py test": un hasher rápido. PBKDF2 (el de
+# producción) es lento a propósito y, con cientos de usuarios creados en
+# las pruebas, la suite tardaba más de una hora. Nunca se usa fuera de tests.
+if len(sys.argv) > 1 and sys.argv[1] == "test":
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
 
 # Internationalization
