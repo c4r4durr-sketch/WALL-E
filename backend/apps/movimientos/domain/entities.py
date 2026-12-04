@@ -26,8 +26,10 @@ class Movimiento:
     cantidad: int
     cantidad_unidades: int
     usuario_id: int
-    # Obligatorio en los ajustes (por qué se corrige el stock); vacío en
-    # entradas y salidas.
+    # Obligatorio en los ajustes (por qué se corrige el stock). En una
+    # transferencia, su número; en un ingreso por lote (HU10), "Ingreso por
+    # lote" y la referencia del proveedor. Vacío en las demás entradas y
+    # salidas.
     motivo: str = ""
     creado_en: Optional[datetime] = None
     # Solo para mostrar en el historial; lo completa el repositorio al leer.
@@ -46,3 +48,12 @@ class ResumenInventario:
     # Última salida REAL (venta); None si nunca se vendió. Los ajustes no
     # cuentan: una corrección no es una venta.
     ultima_salida: Optional[datetime]
+
+
+@dataclass(frozen=True)
+class LineaLote:
+    """Una fila de un ingreso por lote (HU10)."""
+
+    herramienta_id: int
+    tipo_unidad: TipoUnidad
+    cantidad: int

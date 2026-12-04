@@ -26,7 +26,8 @@ export interface Movimiento {
   // Equivalente en unidades sueltas fijado al registrar (lo que cuenta
   // para el stock).
   cantidad_unidades: number
-  // Por qué se corrigió el stock (solo en ajustes; vacío en el resto).
+  // Por qué se corrigió el stock en un ajuste, el número de transferencia o
+  // "Ingreso por lote: <referencia>"; vacío en las demás entradas y salidas.
   motivo: string
   creado_en: string
 }
@@ -46,6 +47,19 @@ export interface RegistrarAjustePayload {
   tipo_unidad: TipoUnidad
   cantidad: number
   motivo: string
+}
+
+// Ingreso por lote (HU10): varias entradas de una sucursal juntas.
+export interface LineaLotePayload {
+  herramienta: number
+  tipo_unidad: TipoUnidad
+  cantidad: number
+}
+
+export interface RegistrarLotePayload {
+  sucursal: number
+  referencia: string
+  lineas: LineaLotePayload[]
 }
 
 export interface StockEnSucursal {
@@ -80,5 +94,13 @@ export async function registrarAjuste(payload: RegistrarAjustePayload): Promise<
 
 export async function consultarStock(herramienta: number): Promise<StockEnSucursal[]> {
   const { data } = await httpClient.get<StockEnSucursal[]>(`${URL}stock/`, { params: { herramienta } })
+  return data
+}
+
+// Todas las entradas en una sola transacción: si una línea tiene error, el
+// backend no guarda ninguna y devuelve 400 con { lineas: [{...}, {...}] },
+// un objeto de errores por línea, en el mismo orden.
+export async function registrarLote(payload: RegistrarLotePayload): Promise<Movimiento[]> {
+  const { data } = await httpClient.post<Movimiento[]>(`${URL}lote/`, payload)
   return data
 }

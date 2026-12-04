@@ -17,6 +17,9 @@ export const DESCUENTO = { min: 1, max: 90 }
 // pedir en cajas, lo revisa solo el backend).
 export const CANTIDAD = { min: 1, max: 100_000 }
 export const UNIDADES_POR_CAJA_MAX = 10_000
+// Ingreso por lote (backend: LINEAS_POR_LOTE_MAXIMO y
+// REFERENCIA_LOTE_LARGO_MAXIMO).
+export const LOTE = { lineasMax: 50, referenciaMax: 100 }
 
 // Quita los espacios del inicio y del final y deja uno solo entre
 // palabras (igual que el backend antes de guardar).

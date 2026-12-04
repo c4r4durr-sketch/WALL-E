@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from apps.comun.campos import EnteroEstricto
-from apps.comun.reglas import CANTIDAD_MAXIMA
+from apps.comun.reglas import CANTIDAD_MAXIMA, LINEAS_POR_LOTE_MAXIMO, REFERENCIA_LOTE_LARGO_MAXIMO
 
 from ...domain.value_objects import TipoMovimiento, TipoUnidad
 
@@ -36,6 +36,33 @@ class RegistrarAjusteSerializer(serializers.Serializer):
     # allow_blank: el "obligatorio" lo decide el use_case (también rechaza
     # un motivo de puros espacios), con un único mensaje de negocio.
     motivo = serializers.CharField(max_length=255, allow_blank=True, required=False, default="")
+
+
+class LineaLoteSerializer(serializers.Serializer):
+    herramienta = serializers.IntegerField(min_value=1)
+    tipo_unidad = serializers.ChoiceField(choices=[t.value for t in TipoUnidad])
+    cantidad = EnteroEstricto(min_value=1, max_value=CANTIDAD_MAXIMA)
+
+
+class RegistrarLoteSerializer(serializers.Serializer):
+    """Ingreso por lote (HU10): una sucursal, una referencia opcional (la
+    factura o guía del proveedor) y de 1 a 50 líneas. Los errores de una
+    línea vuelven en la misma posición de `lineas`."""
+
+    sucursal = serializers.IntegerField(min_value=1)
+    referencia = serializers.CharField(
+        max_length=REFERENCIA_LOTE_LARGO_MAXIMO, allow_blank=True, required=False, default=""
+    )
+    lineas = LineaLoteSerializer(many=True, allow_empty=True)
+
+    def validate_lineas(self, lineas):
+        if not lineas:
+            raise serializers.ValidationError("Agrega al menos una línea.")
+        if len(lineas) > LINEAS_POR_LOTE_MAXIMO:
+            raise serializers.ValidationError(
+                f"Un lote puede tener como máximo {LINEAS_POR_LOTE_MAXIMO} líneas."
+            )
+        return lineas
 
 
 class MovimientoSerializer(serializers.Serializer):

@@ -18,6 +18,7 @@ function perezosa<K extends string>(cargar: () => Promise<Record<K, ComponentTyp
 
 const CatalogoPage = perezosa(() => import('../features/catalogo/pages/CatalogoPage'), 'CatalogoPage')
 const MovimientosPage = perezosa(() => import('../features/movimientos/pages/MovimientosPage'), 'MovimientosPage')
+const IngresoLotePage = perezosa(() => import('../features/movimientos/pages/IngresoLotePage'), 'IngresoLotePage')
 const TransferenciasPage = perezosa(() => import('../features/transferencias/pages/TransferenciasPage'), 'TransferenciasPage')
 const DashboardPage = perezosa(() => import('../features/dashboard/pages/DashboardPage'), 'DashboardPage')
 const IndicadoresPage = perezosa(() => import('../features/dashboard/pages/IndicadoresPage'), 'IndicadoresPage')
@@ -62,6 +63,7 @@ export const router = createBrowserRouter([
           { path: '/catalogo', element: <CatalogoPage /> },
           { path: '/proveedores', element: <ProveedoresPage /> },
           { path: '/movimientos', element: <MovimientosPage /> },
+          { path: '/movimientos/lote', element: <IngresoLotePage /> },
           { path: '/transferencias', element: <TransferenciasPage /> },
           { path: '/promociones', element: <PromocionesPage /> },
           { path: '/indicadores', element: <IndicadoresPage /> },

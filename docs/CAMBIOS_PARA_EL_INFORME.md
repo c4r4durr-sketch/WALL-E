@@ -362,3 +362,21 @@
     para el informe:** registrar una ENTRADA no cambia el EOQ (depende de
     las ventas y de S y H); solo sube el stock, y con eso puede quitar la
     herramienta de la lista para pedir.
+
+29. **HU10, ingreso de mercadería por lote.** **Base de datos:** sin
+    cambios (cada línea es un movimiento ENTRADA normal en `movimientos`).
+    **API:** `POST /api/movimientos/lote/` con la sucursal, una referencia
+    opcional (factura o guía del proveedor, hasta 100 caracteres) y de 1 a
+    50 líneas (herramienta, unidad o caja, cantidad). **Pantalla:**
+    `/movimientos/lote` («Ingreso por lote», botón en Movimientos), con
+    filas que se agregan y se quitan y el total de unidades. Cumple los
+    tres criterios: varias herramientas en un formulario (CA1); todo en
+    **una transacción**: si una línea es inválida no se registra ninguna y
+    el error se muestra en su fila (CA2); cada línea queda como una entrada
+    en el historial, con el motivo «Ingreso por lote: <referencia>» (CA3).
+    Decisiones: mismas reglas que una entrada suelta (conversión de cajas,
+    tope de 100.000 por línea y 1.000.000 unidades, el Empleado solo en su
+    sucursal); una herramienta no puede repetirse en el mismo lote (se
+    suma en una fila). La HU dice «como administrador», pero cualquier rol
+    que registra entradas puede usarlo, igual que HU9.
+

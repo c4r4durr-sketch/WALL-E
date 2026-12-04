@@ -471,3 +471,100 @@ class CantidadesMaximasTests(_ApiBase):
                                       {"unidades_por_caja": 99_999_999_999}, format="json")
         self.assertEqual(respuesta.status_code, 400)
         self.assertIn("unidades_por_caja", respuesta.json())
+
+
+class IngresoPorLoteTests(_ApiBase):
+    """HU10: POST /api/movimientos/lote/ registra varias entradas en una sola
+    transacción; si una línea está mal, no se guarda ninguna."""
+
+    def setUp(self):
+        super().setUp()
+        self.amoladora = HerramientaModel.objects.create(codigo="A-1", nombre="Amoladora", unidades_por_caja=6)
+        self.sierra = HerramientaModel.objects.create(codigo="S-1", nombre="Sierra", unidades_por_caja=1)
+
+    def _lote(self, lineas, sucursal=None, referencia=""):
+        return self.client.post(f"{URL}lote/", {
+            "sucursal": sucursal or self.central.id, "referencia": referencia, "lineas": lineas,
+        }, format="json")
+
+    def _linea(self, herramienta, cantidad=1, unidad="UNIDAD"):
+        return {"herramienta": herramienta.id, "tipo_unidad": unidad, "cantidad": cantidad}
+
+    def test_lote_correcto_guarda_todas_las_entradas_con_la_referencia(self):
+        respuesta = self._lote([
+            self._linea(self.herramienta, 2, "CAJA"),
+            self._linea(self.amoladora, 5),
+            self._linea(self.sierra, 3, "CAJA"),
+        ], referencia="  Factura 0042 ")
+        self.assertEqual(respuesta.status_code, 201)
+        datos = respuesta.json()
+        self.assertEqual([m["cantidad_unidades"] for m in datos], [24, 5, 3])
+        self.assertTrue(all(m["tipo_movimiento"] == "ENTRADA" for m in datos))
+        self.assertTrue(all(m["motivo"] == "Ingreso por lote: Factura 0042" for m in datos))
+        self.assertTrue(all(m["usuario_username"] == "admin_t" for m in datos))
+        self.assertEqual(self._stock(self.central.id).json()[0]["unidades"], 24)
+
+    def test_sin_referencia_el_motivo_es_ingreso_por_lote(self):
+        respuesta = self._lote([self._linea(self.amoladora, 1)])
+        self.assertEqual(respuesta.json()[0]["motivo"], "Ingreso por lote")
+
+    def test_una_linea_mala_no_guarda_ninguna_y_el_error_va_en_su_fila(self):
+        respuesta = self._lote([
+            self._linea(self.herramienta, 2),
+            {"herramienta": 9999, "tipo_unidad": "UNIDAD", "cantidad": 1},
+            self._linea(self.amoladora, 3),
+        ])
+        self.assertEqual(respuesta.status_code, 400)
+        lineas = respuesta.json()["lineas"]
+        self.assertEqual(lineas[0], {})
+        self.assertIn("herramienta", lineas[1])
+        self.assertEqual(lineas[2], {})
+        self.assertEqual(MovimientoModel.objects.count(), 0)
+
+    def test_cantidad_invalida_en_una_fila_es_400_en_esa_fila(self):
+        respuesta = self._lote([self._linea(self.herramienta, 1), self._linea(self.amoladora, 0)])
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn("cantidad", respuesta.json()["lineas"][1])
+        self.assertEqual(MovimientoModel.objects.count(), 0)
+
+    def test_cajas_que_superan_el_maximo_de_unidades_es_400(self):
+        respuesta = self._lote([self._linea(self.herramienta, 100_000, "CAJA")])
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn("como máximo", respuesta.json()["lineas"][0]["cantidad"][0])
+
+    def test_herramienta_repetida_es_400_en_la_segunda_fila(self):
+        respuesta = self._lote([self._linea(self.herramienta, 1), self._linea(self.herramienta, 2)])
+        self.assertEqual(respuesta.status_code, 400)
+        lineas = respuesta.json()["lineas"]
+        self.assertEqual(lineas[0], {})
+        self.assertIn("fila 1", lineas[1]["herramienta"][0])
+        self.assertEqual(MovimientoModel.objects.count(), 0)
+
+    def test_lote_vacio_o_de_mas_de_50_lineas_es_400(self):
+        self.assertIn("al menos una", self._lote([]).json()["lineas"][0])
+        muchas = [self._linea(self.herramienta, 1)] * 51
+        self.assertIn("50", self._lote(muchas).json()["lineas"][0])
+        self.assertEqual(MovimientoModel.objects.count(), 0)
+
+    def test_empleado_solo_en_su_sucursal(self):
+        self.client.force_authenticate(self.empleado)
+        self.assertEqual(self._lote([self._linea(self.amoladora)], sucursal=self.norte.id).status_code, 403)
+        self.assertEqual(self._lote([self._linea(self.amoladora)], sucursal=self.central.id).status_code, 201)
+
+    def test_sucursal_inactiva_es_400(self):
+        self.norte.activa = False
+        self.norte.save()
+        respuesta = self._lote([self._linea(self.amoladora)], sucursal=self.norte.id)
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn("sucursal", respuesta.json())
+
+    def test_sin_sesion_es_401(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self._lote([self._linea(self.amoladora)]).status_code, 401)
+
+    def test_queda_en_la_auditoria_con_autor(self):
+        from apps.auditoria.infrastructure.models import HistorialModificacion
+
+        self._lote([self._linea(self.herramienta, 1), self._linea(self.amoladora, 1)])
+        altas = HistorialModificacion.objects.filter(tabla_afectada="movimientos.Movimiento", accion="INSERT")
+        self.assertEqual(altas.count(), 2)

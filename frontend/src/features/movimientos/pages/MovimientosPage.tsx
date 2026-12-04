@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeftRight } from 'lucide-react'
+import { ArrowLeftRight, PackagePlus } from 'lucide-react'
 import { Card, Cargando, EmptyState, Field, PageHeader, ProductImage, Select, Skeleton, StatCard, clasesBoton } from '../../../components/ui'
 import { getSession } from '../../auth/session'
 import { useHerramientas } from '../../catalogo/hooks/useHerramientas'
@@ -17,7 +17,8 @@ import type { Herramienta } from '../../catalogo/api/catalogoApi'
 // Entradas y salidas de inventario (HU9) + historial y stock por
 // herramienta (HU11). Todos los roles registran entradas/salidas; nadie
 // edita ni borra un movimiento: un error se corrige con un ajuste, en una
-// sección aparte visible solo para Administrador/Supervisor.
+// sección aparte visible solo para Administrador/Supervisor. Lo que llega en
+// un pedido se carga junto en "Ingreso por lote" (HU10, /movimientos/lote).
 
 function StockPorSucursal({ herramienta }: { herramienta: Herramienta }) {
   const { data: stock, isLoading } = useStock(herramienta.id)
@@ -62,6 +63,12 @@ export function MovimientosPage() {
         migas={['Inventario', 'Movimientos']}
         titulo="Movimientos"
         subtitulo="Entradas y salidas por herramienta, con su stock en cada sucursal."
+        acciones={
+          <Link to="/movimientos/lote" className={clasesBoton()}>
+            <PackagePlus size={16} aria-hidden />
+            Ingreso por lote
+          </Link>
+        }
       />
 
       <Card className="flex items-center gap-5">

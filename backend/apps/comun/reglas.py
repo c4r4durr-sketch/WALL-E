@@ -44,6 +44,10 @@ _CODIGO_VALIDO = re.compile(r"[A-Z0-9]+(?:-[A-Z0-9]+)*")
 CANTIDAD_MAXIMA = 100_000
 UNIDADES_MAXIMAS_POR_OPERACION = 1_000_000
 UNIDADES_POR_CAJA_MAXIMA = 10_000
+# Ingreso por lote (HU10): líneas por lote y largo de la referencia
+# (número de factura o guía del proveedor).
+LINEAS_POR_LOTE_MAXIMO = 50
+REFERENCIA_LOTE_LARGO_MAXIMO = 100
 
 # Textos libres (motivos, observaciones).
 TEXTO_LARGO_MAXIMO = 255

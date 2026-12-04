@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { consultarStock, listarMovimientos, registrarAjuste, registrarMovimiento } from '../api/movimientosApi'
+import { consultarStock, listarMovimientos, registrarAjuste, registrarLote, registrarMovimiento } from '../api/movimientosApi'
 
 // Historial de una herramienta (todas las sucursales). Sin herramienta
 // elegida no se consulta nada.
@@ -41,4 +41,9 @@ export function useRegistrarMovimiento() {
 // Ajuste de stock (corrección): mismo refresco que un movimiento normal.
 export function useRegistrarAjuste() {
   return useMutation({ mutationFn: registrarAjuste, onSuccess: useRefrescarInventario() })
+}
+
+// Ingreso por lote (HU10): mismo refresco que un movimiento normal.
+export function useRegistrarLote() {
+  return useMutation({ mutationFn: registrarLote, onSuccess: useRefrescarInventario() })
 }
