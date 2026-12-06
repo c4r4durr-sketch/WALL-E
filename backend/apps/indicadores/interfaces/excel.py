@@ -88,13 +88,18 @@ def excel_abc(clasificacion: Sequence[ClasificacionABC], hoy: date) -> tuple[byt
         Columna("Clase", 8), Columna("Código", 14), Columna("Herramienta", 36),
         Columna("Unidades vendidas", 18), Columna("% del total", 12, FORMATO_PORCENTAJE),
         Columna("% acumulado", 12, FORMATO_PORCENTAJE),
+        Columna("Valor vendido (Bs)", 18, FORMATO_MONTO), Columna("Clase por valor", 16),
     ]
     filas = [
-        (c.clase, c.codigo, c.nombre, c.unidades_vendidas, c.porcentaje, c.porcentaje_acumulado)
+        (c.clase, c.codigo, c.nombre, c.unidades_vendidas, c.porcentaje, c.porcentaje_acumulado,
+         c.valor_vendido, c.clase_por_valor or "Sin costo")
         for c in clasificacion
     ]
-    total = ("Total", "", "", sum(c.unidades_vendidas for c in clasificacion), "", "")
-    detalle = f"Por unidades vendidas en los últimos 12 meses · A < 80 %, B < 95 % · {generado()}"
+    valores = [c.valor_vendido for c in clasificacion if c.valor_vendido is not None]
+    total = ("Total", "", "", sum(c.unidades_vendidas for c in clasificacion), "", "",
+             sum(valores) if valores else None, "")
+    detalle = (f"Clase por unidades vendidas en los últimos 12 meses; al lado, por valor (unidades × costo "
+               f"actual, como en Reportes) · A < 80 %, B < 95 % · {generado()}")
     return libro_de_una_hoja("Clasificación ABC", detalle, columnas, filas, total), f"clasificacion-abc-{hoy.isoformat()}"
 
 

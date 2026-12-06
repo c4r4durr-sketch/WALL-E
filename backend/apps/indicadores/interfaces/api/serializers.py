@@ -47,6 +47,8 @@ class ClasificacionABCSerializer(serializers.Serializer):
     porcentaje = serializers.FloatField()
     porcentaje_acumulado = serializers.FloatField()
     clase = serializers.CharField()
+    valor_vendido = serializers.DecimalField(max_digits=16, decimal_places=2, allow_null=True)
+    clase_por_valor = serializers.CharField(allow_null=True)
 
 
 class AlertaReordenSerializer(serializers.Serializer):

@@ -276,6 +276,20 @@ class ClasificacionABCTests(SimpleTestCase):
         r = clasificar([herramienta(1), herramienta(2)], {})
         self.assertEqual([(c.clase, c.porcentaje) for c in r], [("C", 0.0), ("C", 0.0)])
 
+    def test_clase_por_valor_al_lado_de_la_de_unidades(self):
+        # N° 26: la barata que más se vende es A por unidades y B por valor; la cara que casi no rota es C por unidades y A por valor.
+        from dataclasses import replace
+        from decimal import Decimal
+        clavos = replace(herramienta(1), costo_unitario=Decimal("0.50"))
+        taladro = replace(herramienta(2), costo_unitario=Decimal("500.00"))
+        sin_costo = herramienta(3)
+        quieta = replace(herramienta(4), costo_unitario=Decimal("10.00"))
+        r = {c.herramienta_id: c for c in clasificar([clavos, taladro, sin_costo, quieta], {1: 900, 2: 10, 3: 90})}
+        self.assertEqual((r[1].clase, r[1].clase_por_valor, r[1].valor_vendido), ("A", "B", Decimal("450.00")))
+        self.assertEqual((r[2].clase, r[2].clase_por_valor, r[2].valor_vendido), ("C", "A", Decimal("5000.00")))
+        self.assertEqual((r[3].clase_por_valor, r[3].valor_vendido), (None, None))  # vendió sin costo
+        self.assertEqual((r[4].clase, r[4].clase_por_valor, r[4].valor_vendido), ("C", "C", Decimal("0.00")))
+
 
 class IndicadoresApiTests(APITestCase):
     def setUp(self):

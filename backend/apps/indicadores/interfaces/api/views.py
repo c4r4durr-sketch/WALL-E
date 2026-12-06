@@ -181,7 +181,8 @@ def _clasificacion_abc():
 class ClasificacionABCView(APIView):
     """GET /api/indicadores/abc/
     Clasificación ABC de todo el catálogo por unidades vendidas en los
-    últimos 12 meses, de mayor a menor rotación."""
+    últimos 12 meses, de mayor a menor rotación; cada fila trae además su
+    valor vendido y su clase por valor (el criterio de Reportes)."""
 
     permission_classes = [IsAuthenticated]
 

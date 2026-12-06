@@ -66,9 +66,13 @@ class ResultadoROP:
 
 @dataclass(frozen=True)
 class ClasificacionABC:
-    """Clasificación por rotación: unidades vendidas (salidas reales) en
-    los últimos PERIODO_DEMANDA_DIAS. No hay costo unitario en el catálogo,
-    así que se clasifica por cantidad movida y no por valor en dinero."""
+    """Clasificación de una herramienta por las ventas (salidas reales) de
+    los últimos PERIODO_DEMANDA_DIAS, con dos criterios:
+      - `clase`: por unidades vendidas (rotación). Es la principal, porque
+        no depende de que el costo esté cargado;
+      - `clase_por_valor`: por valor vendido (unidades × costo unitario
+        actual), la misma regla que el ABC de Reportes. None si vendió y no
+        tiene costo cargado (no se puede valorar)."""
 
     herramienta_id: int
     codigo: str
@@ -77,6 +81,8 @@ class ClasificacionABC:
     porcentaje: float  # participación en el total vendido
     porcentaje_acumulado: float
     clase: str  # "A" | "B" | "C"
+    valor_vendido: Optional[Decimal] = None
+    clase_por_valor: Optional[str] = None
 
 
 # --- Panel de auditoría (HU24) ---

@@ -50,6 +50,10 @@ export interface ClasificacionABC {
   porcentaje: number
   porcentaje_acumulado: number
   clase: 'A' | 'B' | 'C'
+  // Unidades × costo unitario actual (el criterio de Reportes). null si
+  // vendió sin costo cargado; DRF manda el decimal como texto.
+  valor_vendido: string | null
+  clase_por_valor: 'A' | 'B' | 'C' | null
 }
 
 export async function obtenerEOQ(herramientaId: number): Promise<ResultadoEOQ> {
