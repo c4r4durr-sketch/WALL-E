@@ -240,7 +240,7 @@ Un commit por punto, sin push. Al cerrar: 396 pruebas del backend en verde
 |---|---|---|
 | `08fe4ac` | Hasher MD5 solo al correr `manage.py test`: la suite completa pasa de más de 1 h a ~35 s | N° 23, mejora C-1 |
 | `9490a49` | El Supervisor solo solicita transferencias desde su sucursal, no completa las que pidió él (sí puede rechazarlas) y solo ajusta stock en su sucursal; el frontend esconde o bloquea esas opciones. 9 pruebas | N° 3, N° 4 (ajustes) |
-| `1a3c406` | `.env.example` trae `cambia-esto` y el backend no arranca con ese texto ni con la clave vacía. 3 pruebas | N° 1 (falta que el dueño cambie su `.env`) |
+| `1a3c406` | `.env.example` trae `cambia-esto` y el backend no arranca con ese texto ni con la clave vacía. 3 pruebas | N° 1 (cerrado: el dueño cambió su clave el 05/12) |
 | `2c22028` | Topes: 100.000 por operación (unidades o cajas), 1.000.000 unidades ya convertidas y 10.000 unidades por caja: 400 en vez de 500. Los formularios repiten el tope. 7 pruebas | N° 10 |
 | `7c70050` | Restablecer o cambiar la contraseña queda en el historial como `password: (oculta) → (cambiada)`, nunca el hash | N° 6 |
 | `bd1fb9d` | `POST /api/token/logout/` pone el refresh en la lista negra (`token_blacklist`; pide `migrate`) y el frontend lo llama al cerrar sesión. Tras 5 logins fallidos (usuario + IP), 429 durante 5 minutos, con su mensaje en el login. 7 pruebas, incluida la de los claims del token | N° 7, N° 8, N° 25, N° 41 (429) |
@@ -254,11 +254,18 @@ Un commit por punto, sin push. Al cerrar: 396 pruebas del backend en verde
 parciales (HU15 y HU25). Las notas «con reparo» de HU2, HU3, HU7, HU12,
 HU13 (en parte) y HU27 de la sección D ya no aplican.
 
+**Hecho por el dueño del proyecto (05/12/2026):** corrió `migrate`
+(tablas de `token_blacklist`), puso una `DJANGO_SECRET_KEY` nueva en
+`backend/.env` (cierra el **N° 1**) y les quitó `is_superuser` /
+`is_staff` a las cuentas Supervisor `Marvin` y `Beymar` desde `/admin/`
+(cierra el **N° 5**).
+
+**Sobre los números de commit:** son los de `git log main..HEAD`. El de
+`npm audit fix` apareció primero en la terminal como `762eee7`; se le
+agregó la nota de `ESTADO_DEL_PROYECTO.md` con `--amend` antes de seguir
+y quedó como `58fe5e9`. `762eee7` ya no está en la rama.
+
 **Queda pendiente:**
-- **Lo que tiene que hacer el dueño del proyecto:**
-  - correr `migrate` (tablas de `token_blacklist`);
-  - poner una `DJANGO_SECRET_KEY` nueva en `backend/.env`;
-  - quitar `is_superuser` / `is_staff` a las cuentas Supervisor `Marvin` y `Beymar` (N° 5: no entró en la tanda).
 - **Lo que tocó la tanda solo en parte:**
   - N° 4: el Supervisor todavía registra entradas y salidas en otra sucursal (el README lo permite);
   - N° 41: en el login, un 500 todavía dice «No se pudo conectar».
