@@ -269,13 +269,37 @@ entradas, salidas e ingreso por lote solo en su sucursal»).
 agregó la nota de `ESTADO_DEL_PROYECTO.md` con `--amend` antes de seguir
 y quedó como `58fe5e9`. `762eee7` ya no está en la rama.
 
+### Después de la Tanda 1 y Tanda 2 (05/12/2026)
+
+| Commit | Qué se hizo | Hallazgos |
+|---|---|---|
+| `e685330` | HU15 dada por hecha: el desglose de flete y aduana queda fuera del alcance | HU15 |
+| `c173817` | HU25: Excel en Productos para pedir, Reposición EOQ e Historial | N° 29 (HU25) |
+| `658def2` | El Supervisor registra entradas, salidas e ingresos por lote solo en su sucursal | N° 4 |
+| `a8f9491` | Comandos `exportar_datos` / `importar_datos` (respaldo completo en un .zip) | — |
+| `42ff552` | Comando `importar_herramientas` (alta masiva desde CSV) y plantillas | — |
+| `10c9c6b` | El Empleado solo ve el historial de movimientos de su sucursal (403 / 404 en otra) | N° 18 |
+| `a1bba6c` | Mojibake corregido en indicadores (comentarios) | N° 15 |
+| `a61c47b` | ABC: clase por valor al lado de la clase por unidades | N° 26 |
+| `caeedc3` | Login: un 500 o un 400 ya no dicen «No se pudo conectar» | N° 41 |
+| `8dfcb64` | Sin reintentos en errores 4xx y caché vacía al cerrar sesión | N° 20 |
+| `955037d` | Aviso con «Reintentar» si falla la carga del catálogo o de las sucursales | N° 22 |
+| `500c5ac` | Paginación en movimientos y transferencias (50 por página, hasta 100) | N° 19 |
+| `ab1773a` | Prueba de concurrencia de `select_for_update`, con prueba de control | N° 24 |
+| `b2dad64` | Restricciones CHECK en movimientos y transferencias (migraciones movimientos 0009 y transferencias 0006: **falta `migrate`**) | N° 31 |
+| `c998038` | Comando `inicializar` (sucursales y primer Administrador) y README sin pasar por `/admin/` | N° 32 |
+
+**Estado de las historias:** las 27 hechas.
+
 **Queda pendiente:**
-- **Lo que tocó la tanda solo en parte:**
-  - N° 41: en el login, un 500 todavía dice «No se pudo conectar».
-- **Fuera de la Tanda 1:**
-  - del N° 15 al 22;
-  - el N° 24;
-  - del N° 26 al 29 (el N° 29 es HU25);
-  - del N° 31 al 40;
-  - HU15.
+- **Esperando aprobación:** N° 17 (el Supervisor ve el historial de
+  auditoría completo).
+- **Decidido no hacer por ahora:** N° 21 (sesión vencida en medio de un
+  formulario) y N° 27 (anualizar la demanda).
+- **Para decidir:**
+  - N° 16: las herramientas no tienen baja lógica (Activo/Desactivo);
+    una con historial de costos sigue sin poder borrarse;
+  - N° 28: actualizar el ejemplo MAR-16 del informe. Al 05/12/2026 da
+    D = 250, EOQ 74,54 → 7 cajas (84 u.), ROP 9,59 y stock 102.
+- **Tanda 3:** del N° 33 al 40.
 
