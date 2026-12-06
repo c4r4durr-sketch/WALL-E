@@ -203,6 +203,15 @@ versiones de PostgreSQL (18 → 16) porque no es un volcado del motor.
 Código: `catalogo/management/commands/` (`_respaldo.py`). Paso a paso en el
 README.
 
+## Carga masiva de herramientas
+`python manage.py importar_herramientas <archivo.csv> [--imagenes carpeta] [--usuario admin]`:
+cada fila pasa por `registrar_herramienta` (mismas reglas, historial de
+costos y auditoría firmada por el Administrador). Todo o nada, con los
+errores por número de fila. Fotos por código de fábrica (`MAR-16.jpg`).
+Lectura del CSV en `catalogo/interfaces/importacion_csv.py` (separador `;`
+o `,`, UTF-8 o cp1252, coma decimal). Plantillas:
+`docs/plantilla_herramientas.csv` y `docs/plantilla_herramientas.sql`.
+
 ## Cómo levantar el proyecto
 ```bash
 # Backend (desde backend/)

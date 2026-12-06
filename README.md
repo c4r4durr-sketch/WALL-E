@@ -186,6 +186,63 @@ Muestra cuántas filas y fotos guardó. No modifica nada.
 Para scripts, `--noinput` omite la confirmación. Las fotos que ya había
 en `media\productos\` no se borran.
 
+## Carga masiva de herramientas desde un CSV
+
+`importar_herramientas` da de alta muchas herramientas de una vez, con el
+**mismo caso de uso que el formulario del catálogo**: las mismas
+validaciones, el costo unitario queda en el historial de costos y cada alta
+queda en la auditoría, firmada por el Administrador que importa.
+
+Paso a paso:
+
+1. Copiar `docs\plantilla_herramientas.csv` y abrirla con Excel. Trae la
+   cabecera y 2 filas de ejemplo: reemplazarlas por las herramientas
+   reales (una por fila, sin dejar la cabecera de lado).
+
+   | Columna | Obligatoria | Ejemplo |
+   |---|---|---|
+   | `codigo` | Sí | `PIC-ACERO` (letras, números y guiones; se pasa a mayúsculas) |
+   | `nombre` | Sí | `Pico de acero con mango` |
+   | `modelo` | No | `Mango de madera 90 cm` |
+   | `unidades_por_caja` | No (1) | `4` |
+   | `costo_unitario` | No | `68,00` (Bs; coma o punto decimal) |
+   | `demanda_anual`, `costo_pedido`, `costo_almacenamiento_unitario`, `tiempo_entrega_dias` | No | datos del EOQ/ROP |
+   | `proveedor` | No | nombre exacto de un proveedor **activo** |
+
+2. Guardar como **CSV UTF-8 (delimitado por comas)**. Con Excel en
+   español el separador queda en `;`: el comando acepta `;` o `,`, y también
+   el "CSV (delimitado por comas)" común de Excel.
+3. (Opcional) Juntar las fotos en una carpeta, cada una con el nombre del
+   código de fábrica: `PIC-ACERO.jpg`, `BRO-SET.png`… (JPG, PNG o WebP de
+   hasta 5 MB). Si se usa `--imagenes`, **todas** las filas deben tener su
+   foto. Sin `--imagenes`, las herramientas quedan sin foto y se les puede
+   subir después desde el catálogo.
+4. Desde `backend\`, con el venv activo:
+
+   ```powershell
+   python manage.py importar_herramientas C:\carga\herramientas.csv --imagenes C:\carga\fotos
+   ```
+
+   `--usuario <nombre>` elige qué Administrador firma las altas (por
+   defecto, el primero activo).
+5. Si alguna fila tiene un error, **no se guarda ninguna**. El comando
+   lista todos los errores con el número de fila de Excel (la cabecera es
+   la fila 1) y el motivo:
+
+   ```
+   No se importó ninguna herramienta. Corrige estas filas y vuelve a intentar:
+     Fila 3: codigo: Solo letras, números y guiones entre ellos (sin espacios).
+     Fila 5: codigo: ya existe una herramienta con el código EXI-1
+     Fila 7: no existe el proveedor «Nadie»
+   ```
+
+   Corregir el CSV y volver a correr el mismo comando.
+
+`docs\plantilla_herramientas.sql` muestra el mismo alta hecho a mano en
+PostgreSQL (tabla `herramientas` y su fila en `historial_costos`), con los
+nombres reales de las columnas. No valida nada ni deja auditoría: es una
+referencia; lo recomendado es el comando.
+
 ## Pruebas y verificaciones
 
 ```powershell
