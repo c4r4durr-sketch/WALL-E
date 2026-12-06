@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, FilterX, SearchX, ShieldCheck } from 'lucide-react'
+import { ChevronDown, FilterX, SearchX, ShieldCheck } from 'lucide-react'
 import {
   Aviso,
   Badge,
@@ -10,6 +10,7 @@ import {
   IconButton,
   Input,
   PageHeader,
+  Paginacion,
   Select,
   SkeletonFilas,
   Table,
@@ -213,23 +214,7 @@ export function HistorialPage() {
         )}
       </Card>
 
-      {pagina && pagina.total > 0 && (
-        <div className="flex items-center justify-between text-[13px] font-medium text-muted">
-          <span className="tabular-nums">
-            Página {pagina.pagina} de {pagina.paginas} · {pagina.total.toLocaleString('es')}{' '}
-            {pagina.total === 1 ? 'registro' : 'registros'}
-          </span>
-          <div className="flex gap-2">
-            <Button tamano="sm" icono={<ChevronLeft size={16} aria-hidden />} disabled={pagina.pagina <= 1 || isFetching} onClick={() => irA(pagina.pagina - 1)}>
-              Anterior
-            </Button>
-            <Button tamano="sm" disabled={pagina.pagina >= pagina.paginas || isFetching} onClick={() => irA(pagina.pagina + 1)}>
-              Siguiente
-              <ChevronRight size={16} aria-hidden />
-            </Button>
-          </div>
-        </div>
-      )}
+      {pagina && <Paginacion pagina={pagina} onIr={irA} cargando={isFetching} siempre />}
     </>
   )
 }

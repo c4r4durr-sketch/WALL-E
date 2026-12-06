@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from apps.comun.campos import EnteroEstricto
+from apps.comun.paginacion import TAMANO_MAXIMO, TAMANO_PAGINA
 from apps.comun.reglas import CANTIDAD_MAXIMA, LINEAS_POR_LOTE_MAXIMO, REFERENCIA_LOTE_LARGO_MAXIMO
 
 from ...domain.value_objects import TipoMovimiento, TipoUnidad
@@ -82,6 +83,8 @@ class MovimientoSerializer(serializers.Serializer):
 class FiltroMovimientosSerializer(serializers.Serializer):
     herramienta = serializers.IntegerField(min_value=1, required=False)
     sucursal = serializers.IntegerField(min_value=1, required=False)
+    pagina = serializers.IntegerField(min_value=1, required=False, default=1)
+    tamano = serializers.IntegerField(min_value=1, max_value=TAMANO_MAXIMO, required=False, default=TAMANO_PAGINA)
 
 
 class FiltroStockSerializer(serializers.Serializer):
@@ -100,3 +103,11 @@ class StockEnSucursalSerializer(serializers.Serializer):
 
 def mensaje_cantidad_excesiva(maximo: int) -> str:
     return f"Es demasiado: una operación puede mover como máximo {maximo:,} unidades.".replace(",", ".")
+
+
+class PaginaMovimientosSerializer(serializers.Serializer):
+    total = serializers.IntegerField()
+    pagina = serializers.IntegerField()
+    paginas = serializers.IntegerField()
+    tamano = serializers.IntegerField()
+    resultados = MovimientoSerializer(many=True)

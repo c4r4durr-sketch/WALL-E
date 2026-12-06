@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from apps.comun.campos import EnteroEstricto
+from apps.comun.paginacion import TAMANO_MAXIMO, TAMANO_PAGINA
 from apps.comun.reglas import CANTIDAD_MAXIMA
 from apps.movimientos.domain.value_objects import TipoUnidad
 
@@ -28,6 +29,8 @@ class RechazarTransferenciaSerializer(serializers.Serializer):
 
 class FiltroTransferenciasSerializer(serializers.Serializer):
     estado = serializers.ChoiceField(choices=[e.value for e in EstadoTransferencia], required=False)
+    pagina = serializers.IntegerField(min_value=1, required=False, default=1)
+    tamano = serializers.IntegerField(min_value=1, max_value=TAMANO_MAXIMO, required=False, default=TAMANO_PAGINA)
 
 
 class TransferenciaSerializer(serializers.Serializer):
@@ -48,3 +51,11 @@ class TransferenciaSerializer(serializers.Serializer):
     motivo_rechazo = serializers.CharField()
     movimiento_salida = serializers.IntegerField(source="movimiento_salida_id", allow_null=True)
     movimiento_entrada = serializers.IntegerField(source="movimiento_entrada_id", allow_null=True)
+
+
+class PaginaTransferenciasSerializer(serializers.Serializer):
+    total = serializers.IntegerField()
+    pagina = serializers.IntegerField()
+    paginas = serializers.IntegerField()
+    tamano = serializers.IntegerField()
+    resultados = TransferenciaSerializer(many=True)

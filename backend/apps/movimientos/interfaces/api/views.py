@@ -30,6 +30,7 @@ from .serializers import (
     FiltroMovimientosSerializer,
     FiltroStockSerializer,
     MovimientoSerializer,
+    PaginaMovimientosSerializer,
     RegistrarAjusteSerializer,
     RegistrarLoteSerializer,
     RegistrarMovimientoSerializer,
@@ -61,10 +62,11 @@ class MovimientoViewSet(viewsets.ViewSet):
         self.herramientas = HerramientaRepositoryDjango()
         self.sucursales = SucursalRepositoryDjango()
 
-    @extend_schema(parameters=[FiltroMovimientosSerializer])
+    @extend_schema(parameters=[FiltroMovimientosSerializer], responses=PaginaMovimientosSerializer)
     def list(self, request):
-        """Historial, del más reciente al más antiguo. Filtros opcionales:
-        ?herramienta=<id>&sucursal=<id>."""
+        """Historial, del más reciente al más antiguo, paginado
+        ({total, pagina, paginas, tamano, resultados}). Filtros opcionales:
+        ?herramienta=<id>&sucursal=<id>&pagina=<n>&tamano=<hasta 100>."""
         filtro = FiltroMovimientosSerializer(data=request.query_params)
         filtro.is_valid(raise_exception=True)
         try:
@@ -73,10 +75,12 @@ class MovimientoViewSet(viewsets.ViewSet):
                 self._actor(request),
                 herramienta_id=filtro.validated_data.get("herramienta"),
                 sucursal_id=filtro.validated_data.get("sucursal"),
+                pagina=filtro.validated_data["pagina"],
+                tamano=filtro.validated_data["tamano"],
             )
         except SucursalNoPermitidaError:
             raise PermissionDenied("Solo puedes ver los movimientos de tu sucursal.")
-        return Response(MovimientoSerializer(movimientos, many=True).data)
+        return Response(PaginaMovimientosSerializer(movimientos).data)
 
     def retrieve(self, request, pk=None):
         movimiento = self.movimientos.obtener_por_id(int(pk))

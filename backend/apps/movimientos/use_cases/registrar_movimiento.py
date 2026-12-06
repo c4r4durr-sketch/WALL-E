@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from apps.catalogo.domain.repositories import HerramientaRepository
+from apps.comun.paginacion import TAMANO_PAGINA, Pagina, normalizar
 from apps.comun.reglas import LINEAS_POR_LOTE_MAXIMO, UNIDADES_MAXIMAS_POR_OPERACION
 from apps.indicadores.domain.formulas import cajas_a_unidades, unidades_a_cajas
 from apps.usuarios.domain.entities import Actor
@@ -327,8 +328,11 @@ def historial(
     actor: Actor,
     herramienta_id: Optional[int] = None,
     sucursal_id: Optional[int] = None,
-) -> list[Movimiento]:
-    """El Empleado solo ve los movimientos de su sucursal: sin filtro se le
+    pagina: int = 1,
+    tamano: int = TAMANO_PAGINA,
+) -> Pagina[Movimiento]:
+    """Una página del historial (N° 19: antes venía entero y crecía sin
+    límite), del más reciente al más antiguo. El Empleado solo ve los movimientos de su sucursal: sin filtro se le
     aplica el de su sucursal, y pedir otra es SucursalNoPermitidaError.
     Administrador y Supervisor ven todas (el Supervisor consulta el stock y
     el historial de las dos para decidir transferencias)."""
@@ -336,7 +340,15 @@ def historial(
         if sucursal_id is not None and sucursal_id != actor.sucursal_id:
             raise SucursalNoPermitidaError(sucursal_id)
         sucursal_id = actor.sucursal_id
-    return movimientos.listar(herramienta_id=herramienta_id, sucursal_id=sucursal_id)
+    pagina, tamano, desde = normalizar(pagina, tamano)
+    return Pagina(
+        total=movimientos.contar(herramienta_id=herramienta_id, sucursal_id=sucursal_id),
+        pagina=pagina,
+        tamano=tamano,
+        resultados=tuple(movimientos.listar(
+            herramienta_id=herramienta_id, sucursal_id=sucursal_id, desde=desde, limite=tamano
+        )),
+    )
 
 
 def puede_ver(actor: Actor, movimiento: Movimiento) -> bool:

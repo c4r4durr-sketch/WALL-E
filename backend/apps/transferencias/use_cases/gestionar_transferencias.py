@@ -25,6 +25,7 @@ from datetime import datetime
 from typing import Optional
 
 from apps.catalogo.domain.repositories import HerramientaRepository
+from apps.comun.paginacion import TAMANO_PAGINA, Pagina, normalizar
 from apps.comun.reglas import UNIDADES_MAXIMAS_POR_OPERACION
 from apps.indicadores.domain.formulas import cajas_a_unidades
 from apps.movimientos.domain.exceptions import (
@@ -189,9 +190,19 @@ def rechazar_transferencia(
 
 
 def listar_transferencias(
-    transferencias: TransferenciaRepository, estado: Optional[EstadoTransferencia] = None
-) -> list[Transferencia]:
-    return transferencias.listar(estado)
+    transferencias: TransferenciaRepository,
+    estado: Optional[EstadoTransferencia] = None,
+    pagina: int = 1,
+    tamano: int = TAMANO_PAGINA,
+) -> Pagina[Transferencia]:
+    """Una página, de la más reciente a la más antigua (N° 19)."""
+    pagina, tamano, desde = normalizar(pagina, tamano)
+    return Pagina(
+        total=transferencias.contar(estado),
+        pagina=pagina,
+        tamano=tamano,
+        resultados=tuple(transferencias.listar(estado, desde=desde, limite=tamano)),
+    )
 
 
 def obtener_transferencia(transferencias: TransferenciaRepository, transferencia_id: int) -> Transferencia:

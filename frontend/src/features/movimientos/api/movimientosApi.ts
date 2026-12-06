@@ -1,4 +1,5 @@
 import { httpClient } from '../../../shared/api/httpClient'
+import type { Pagina } from '../../../shared/api/paginacion'
 
 // Espeja los serializers de movimientos
 // (backend/apps/movimientos/interfaces/api/serializers.py).
@@ -73,8 +74,11 @@ export interface StockEnSucursal {
 
 const URL = '/movimientos/'
 
-export async function listarMovimientos(filtros: { herramienta?: number; sucursal?: number } = {}): Promise<Movimiento[]> {
-  const { data } = await httpClient.get<Movimiento[]>(URL, { params: filtros })
+// Paginado (N° 19): 50 por página por defecto, hasta 100.
+export async function listarMovimientos(
+  filtros: { herramienta?: number; sucursal?: number; pagina?: number; tamano?: number } = {},
+): Promise<Pagina<Movimiento>> {
+  const { data } = await httpClient.get<Pagina<Movimiento>>(URL, { params: filtros })
   return data
 }
 

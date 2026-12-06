@@ -137,7 +137,7 @@ export function MovimientosPage() {
           </div>
           <div className="space-y-5">
             <StockPorSucursal herramienta={herramienta} />
-            <HistorialMovimientos herramienta={herramienta} sucursales={sucursales} soloSucursal={sucursalHistorial} />
+            <HistorialMovimientos key={herramienta.id} herramienta={herramienta} sucursales={sucursales} soloSucursal={sucursalHistorial} />
           </div>
         </div>
       )}

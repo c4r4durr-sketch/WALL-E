@@ -1,13 +1,15 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { consultarStock, listarMovimientos, registrarAjuste, registrarLote, registrarMovimiento } from '../api/movimientosApi'
 
-// Historial de una herramienta (todas las sucursales). Sin herramienta
-// elegida no se consulta nada.
-export function useHistorialMovimientos(herramientaId: number | null) {
+// Historial de una herramienta, una página a la vez (el Empleado solo
+// recibe su sucursal). Sin herramienta elegida no se consulta nada. Al
+// cambiar de página se deja la anterior a la vista hasta que llega la nueva.
+export function useHistorialMovimientos(herramientaId: number | null, pagina = 1) {
   return useQuery({
-    queryKey: ['movimientos', herramientaId],
-    queryFn: () => listarMovimientos({ herramienta: herramientaId! }),
+    queryKey: ['movimientos', herramientaId, pagina],
+    queryFn: () => listarMovimientos({ herramienta: herramientaId!, pagina }),
     enabled: herramientaId !== null,
+    placeholderData: keepPreviousData,
   })
 }
 

@@ -32,6 +32,7 @@ from ...infrastructure.repositories import TransferenciaRepositoryDjango
 from ...use_cases import gestionar_transferencias as casos
 from .serializers import (
     FiltroTransferenciasSerializer,
+    PaginaTransferenciasSerializer,
     RechazarTransferenciaSerializer,
     SolicitarTransferenciaSerializer,
     TransferenciaSerializer,
@@ -75,12 +76,13 @@ class TransferenciaViewSet(viewsets.ViewSet):
     def _respuesta(transferencia, codigo=status.HTTP_200_OK):
         return Response(TransferenciaSerializer(transferencia).data, status=codigo)
 
-    @extend_schema(parameters=[FiltroTransferenciasSerializer])
+    @extend_schema(parameters=[FiltroTransferenciasSerializer], responses=PaginaTransferenciasSerializer)
     def list(self, request):
         filtro = FiltroTransferenciasSerializer(data=request.query_params)
         filtro.is_valid(raise_exception=True)
-        transferencias = casos.listar_transferencias(self.transferencias, filtro.validated_data.get("estado"))
-        return Response(TransferenciaSerializer(transferencias, many=True).data)
+        datos = filtro.validated_data
+        pagina = casos.listar_transferencias(self.transferencias, datos.get("estado"), datos["pagina"], datos["tamano"])
+        return Response(PaginaTransferenciasSerializer(pagina).data)
 
     def retrieve(self, request, pk=None):
         try:

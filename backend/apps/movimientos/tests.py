@@ -44,9 +44,13 @@ class MovimientosEnMemoria:
     def obtener_por_id(self, movimiento_id):
         return next((m for m in self.datos if m.id == movimiento_id), None)
 
-    def listar(self, herramienta_id=None, sucursal_id=None):
-        return [m for m in self.datos
-                if herramienta_id in (None, m.herramienta_id) and sucursal_id in (None, m.sucursal_id)]
+    def listar(self, herramienta_id=None, sucursal_id=None, desde=0, limite=None):
+        filtrados = [m for m in self.datos
+                     if herramienta_id in (None, m.herramienta_id) and sucursal_id in (None, m.sucursal_id)]
+        return filtrados[desde:None if limite is None else desde + limite]
+
+    def contar(self, herramienta_id=None, sucursal_id=None):
+        return len(self.listar(herramienta_id, sucursal_id))
 
     def unidades_por_tipo(self, herramienta_id, sucursal_id):
         totales: dict[TipoMovimiento, int] = {}
@@ -225,7 +229,7 @@ class MovimientoApiTests(_ApiBase):
         self._registrar(cantidad=5)
         self._registrar(tipo="SALIDA", cantidad=2)
         self._registrar(cantidad=1, herramienta=otra.id)
-        historial = self.client.get(URL, {"herramienta": self.herramienta.id}).json()
+        historial = self.client.get(URL, {"herramienta": self.herramienta.id}).json()["resultados"]
         self.assertEqual([m["tipo_movimiento"] for m in historial], ["SALIDA", "ENTRADA"])  # más reciente primero
 
     def test_datos_invalidos(self):
@@ -337,7 +341,7 @@ class AjusteApiTests(_ApiBase):
         self.assertEqual((datos["tipo_movimiento"], datos["cantidad_unidades"], datos["motivo"]),
                          ("AJUSTE_POSITIVO", 12, "Conteo físico"))
         self.assertEqual(self._stock(self.central.id).json()[0]["unidades"], 12)
-        self.assertEqual(self.client.get(URL, {"herramienta": self.herramienta.id}).json()[0]["motivo"], "Conteo físico")
+        self.assertEqual(self.client.get(URL, {"herramienta": self.herramienta.id}).json()["resultados"][0]["motivo"], "Conteo físico")
 
     def test_empleado_no_puede_ajustar(self):
         self.client.force_authenticate(self.empleado)
@@ -612,7 +616,7 @@ class EmpleadoVeSoloSuSucursalTests(_ApiBase):
         self.de_norte = self._registrar(cantidad=3, sucursal=self.norte.id).json()["id"]
 
     def _sucursales(self, params=None):
-        return {m["sucursal"] for m in self.client.get(URL, params or {}).json()}
+        return {m["sucursal"] for m in self.client.get(URL, params or {}).json()["resultados"]}
 
     def test_sin_filtro_ve_solo_su_sucursal(self):
         self.client.force_authenticate(self.empleado)
@@ -631,3 +635,32 @@ class EmpleadoVeSoloSuSucursalTests(_ApiBase):
             with self.subTest(rol=usuario.rol):
                 self.assertEqual(self._sucursales(), {self.central.id, self.norte.id})
                 self.assertEqual(self.client.get(f"{URL}{self.de_norte}/").status_code, 200)
+
+
+class PaginacionMovimientosTests(_ApiBase):
+    """N° 19 de la auditoría: el historial viene por páginas."""
+
+    def setUp(self):
+        super().setUp()
+        for cantidad in range(1, 8):  # 7 entradas, la de cantidad 7 es la más reciente
+            self._registrar(cantidad=cantidad)
+
+    def test_pagina_con_total_y_orden(self):
+        datos = self.client.get(URL, {"tamano": 3}).json()
+        self.assertEqual((datos["total"], datos["pagina"], datos["paginas"], datos["tamano"]), (7, 1, 3, 3))
+        self.assertEqual([m["cantidad"] for m in datos["resultados"]], [7, 6, 5])
+        ultima = self.client.get(URL, {"tamano": 3, "pagina": 3}).json()
+        self.assertEqual([m["cantidad"] for m in ultima["resultados"]], [1])
+        fuera = self.client.get(URL, {"tamano": 3, "pagina": 9}).json()
+        self.assertEqual((fuera["total"], fuera["resultados"]), (7, []))
+
+    def test_por_defecto_50_y_tope_100(self):
+        self.assertEqual(self.client.get(URL).json()["tamano"], 50)
+        self.assertEqual(self.client.get(URL, {"tamano": 101}).status_code, 400)
+        self.assertEqual(self.client.get(URL, {"pagina": 0}).status_code, 400)
+
+    def test_el_filtro_de_sucursal_cuenta_bien(self):
+        self._registrar(cantidad=1, sucursal=self.norte.id)
+        self.assertEqual(self.client.get(URL, {"sucursal": self.norte.id}).json()["total"], 1)
+        self.client.force_authenticate(self.empleado)
+        self.assertEqual(self.client.get(URL).json()["total"], 7)

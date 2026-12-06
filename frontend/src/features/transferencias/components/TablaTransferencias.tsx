@@ -7,6 +7,7 @@ import {
   CardHeader,
   EmptyState,
   Input,
+  Paginacion,
   SegmentedControl,
   SkeletonFilas,
   Table,
@@ -116,7 +117,13 @@ function FilaAcciones({ t, puedeCompletar }: { t: Transferencia; puedeCompletar:
 
 export function TablaTransferencias({ herramientas, sucursales, puedeResolver, puedeCompletar }: Props) {
   const [filtro, setFiltro] = useState<'PENDIENTE' | 'TODAS'>('PENDIENTE')
-  const { data: transferencias, isLoading, isError } = useTransferencias(filtro === 'TODAS' ? undefined : filtro)
+  const [numeroPagina, setNumeroPagina] = useState(1)
+  const { data: pagina, isLoading, isError, isFetching } = useTransferencias(filtro === 'TODAS' ? undefined : filtro, numeroPagina)
+  const transferencias = pagina?.resultados
+  function cambiarFiltro(valor: 'PENDIENTE' | 'TODAS') {
+    setFiltro(valor)
+    setNumeroPagina(1)
+  }
   const herramienta = (id: number) => herramientas.find((h) => h.id === id)
   const sucursal = (id: number) => sucursales.find((s) => s.id === id)?.nombre ?? `#${id}`
 
@@ -129,7 +136,7 @@ export function TablaTransferencias({ herramientas, sucursales, puedeResolver, p
           <SegmentedControl<'PENDIENTE' | 'TODAS'>
             etiqueta="Filtro de transferencias"
             valor={filtro}
-            onCambiar={setFiltro}
+            onCambiar={cambiarFiltro}
             opciones={[
               { valor: 'PENDIENTE', texto: 'Pendientes' },
               { valor: 'TODAS', texto: 'Todas' },
@@ -190,6 +197,16 @@ export function TablaTransferencias({ herramientas, sucursales, puedeResolver, p
             })}
           </tbody>
         </Table>
+      )}
+      {pagina && (
+        <Paginacion
+          className="border-t border-line px-6 py-4"
+          pagina={pagina}
+          onIr={setNumeroPagina}
+          cargando={isFetching}
+          singular="transferencia"
+          plural="transferencias"
+        />
       )}
     </Card>
   )

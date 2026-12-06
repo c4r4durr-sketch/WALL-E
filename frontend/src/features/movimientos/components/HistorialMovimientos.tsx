@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { History } from 'lucide-react'
-import { Aviso, Badge, Card, CardHeader, EmptyState, SkeletonFilas, Table, THead, Td, Th, Tr, cx } from '../../../components/ui'
+import { Aviso, Badge, Card, CardHeader, EmptyState, Paginacion, SkeletonFilas, Table, THead, Td, Th, Tr, cx } from '../../../components/ui'
 import { fechaHora } from '../../../shared/formato'
 import type { Herramienta } from '../../catalogo/api/catalogoApi'
 import type { Sucursal } from '../../usuarios/api/usuariosApi'
@@ -27,7 +28,9 @@ interface Props {
 }
 
 export function HistorialMovimientos({ herramienta, sucursales, soloSucursal = null }: Props) {
-  const { data: movimientos, isLoading, isError } = useHistorialMovimientos(herramienta.id)
+  const [numeroPagina, setNumeroPagina] = useState(1)
+  const { data: pagina, isLoading, isError, isFetching } = useHistorialMovimientos(herramienta.id, numeroPagina)
+  const movimientos = pagina?.resultados
   const nombreSucursal = (id: number) => sucursales.find((s) => s.id === id)?.nombre ?? `#${id}`
   const alcance = soloSucursal === null ? 'todas las sucursales' : `solo ${nombreSucursal(soloSucursal)}`
 
@@ -69,6 +72,16 @@ export function HistorialMovimientos({ herramienta, sucursales, soloSucursal = n
             ))}
           </tbody>
         </Table>
+      )}
+      {pagina && (
+        <Paginacion
+          className="border-t border-line px-6 py-4"
+          pagina={pagina}
+          onIr={setNumeroPagina}
+          cargando={isFetching}
+          singular="movimiento"
+          plural="movimientos"
+        />
       )}
     </Card>
   )

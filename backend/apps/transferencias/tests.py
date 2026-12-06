@@ -141,8 +141,13 @@ class TransferenciaApiTests(APITestCase):
         rechazada = self._solicitar(cantidad=1).json()["id"]
         self._como(self.admin)
         self.client.post(f"{URL}{rechazada}/rechazar/", {"motivo": "x"}, format="json")
-        self.assertEqual(len(self.client.get(URL).json()), 2)
-        self.assertEqual([t["estado"] for t in self.client.get(URL, {"estado": "PENDIENTE"}).json()], ["PENDIENTE"])
+        self.assertEqual(self.client.get(URL).json()["total"], 2)
+        pendientes = self.client.get(URL, {"estado": "PENDIENTE"}).json()
+        self.assertEqual(([t["estado"] for t in pendientes["resultados"]], pendientes["total"]), (["PENDIENTE"], 1))
+        # N° 19: paginado, la más reciente primero.
+        primera = self.client.get(URL, {"tamano": 1}).json()
+        self.assertEqual((primera["paginas"], primera["resultados"][0]["id"]), (2, rechazada))
+        self.assertEqual(self.client.get(URL, {"tamano": 101}).status_code, 400)
 
     def test_no_se_edita_ni_borra(self):
         transferencia_id = self._solicitar().json()["id"]

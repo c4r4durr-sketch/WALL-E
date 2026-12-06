@@ -20,9 +20,19 @@ class MovimientoRepository(ABC):
 
     @abstractmethod
     def listar(
-        self, herramienta_id: Optional[int] = None, sucursal_id: Optional[int] = None
+        self,
+        herramienta_id: Optional[int] = None,
+        sucursal_id: Optional[int] = None,
+        desde: int = 0,
+        limite: Optional[int] = None,
     ) -> list[Movimiento]:
-        """Historial, del más reciente al más antiguo, con filtros opcionales."""
+        """Historial, del más reciente al más antiguo, con filtros opcionales.
+        `desde`/`limite`: la porción que se pide (para paginar)."""
+        ...
+
+    @abstractmethod
+    def contar(self, herramienta_id: Optional[int] = None, sucursal_id: Optional[int] = None) -> int:
+        """Cuántos movimientos hay con esos filtros."""
         ...
 
     @abstractmethod

@@ -1,4 +1,5 @@
 import { httpClient } from '../../../shared/api/httpClient'
+import type { Pagina } from '../../../shared/api/paginacion'
 import type { TipoUnidad } from '../../movimientos/api/movimientosApi'
 
 // Espeja los serializers de transferencias
@@ -35,8 +36,9 @@ export interface SolicitarTransferenciaPayload {
 
 const URL = '/transferencias/'
 
-export async function listarTransferencias(estado?: EstadoTransferencia): Promise<Transferencia[]> {
-  const { data } = await httpClient.get<Transferencia[]>(URL, { params: estado ? { estado } : {} })
+// Paginado (N° 19): 50 por página por defecto.
+export async function listarTransferencias(estado?: EstadoTransferencia, pagina = 1): Promise<Pagina<Transferencia>> {
+  const { data } = await httpClient.get<Pagina<Transferencia>>(URL, { params: { ...(estado ? { estado } : {}), pagina } })
   return data
 }
 
