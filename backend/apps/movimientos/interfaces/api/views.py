@@ -67,16 +67,21 @@ class MovimientoViewSet(viewsets.ViewSet):
         ?herramienta=<id>&sucursal=<id>."""
         filtro = FiltroMovimientosSerializer(data=request.query_params)
         filtro.is_valid(raise_exception=True)
-        movimientos = casos.historial(
-            self.movimientos,
-            herramienta_id=filtro.validated_data.get("herramienta"),
-            sucursal_id=filtro.validated_data.get("sucursal"),
-        )
+        try:
+            movimientos = casos.historial(
+                self.movimientos,
+                self._actor(request),
+                herramienta_id=filtro.validated_data.get("herramienta"),
+                sucursal_id=filtro.validated_data.get("sucursal"),
+            )
+        except SucursalNoPermitidaError:
+            raise PermissionDenied("Solo puedes ver los movimientos de tu sucursal.")
         return Response(MovimientoSerializer(movimientos, many=True).data)
 
     def retrieve(self, request, pk=None):
         movimiento = self.movimientos.obtener_por_id(int(pk))
-        if movimiento is None:
+        # Un movimiento de otra sucursal, para el Empleado, es como si no existiera.
+        if movimiento is None or not casos.puede_ver(self._actor(request), movimiento):
             raise NotFound("No existe ese movimiento.")
         return Response(MovimientoSerializer(movimiento).data)
 

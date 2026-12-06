@@ -601,3 +601,33 @@ class SupervisorSoloEnSuSucursalTests(_ApiBase):
         self.client.force_authenticate(self.admin)
         self.assertEqual(self._registrar(tipo="SALIDA", cantidad=1, sucursal=self.norte.id).status_code, 201)
         self.assertEqual(self._lote(self.norte.id).status_code, 201)
+
+
+class EmpleadoVeSoloSuSucursalTests(_ApiBase):
+    """N° 18 de la auditoría: el Empleado no lee los movimientos de otra sucursal."""
+
+    def setUp(self):
+        super().setUp()
+        self.de_central = self._registrar(cantidad=5, sucursal=self.central.id).json()["id"]
+        self.de_norte = self._registrar(cantidad=3, sucursal=self.norte.id).json()["id"]
+
+    def _sucursales(self, params=None):
+        return {m["sucursal"] for m in self.client.get(URL, params or {}).json()}
+
+    def test_sin_filtro_ve_solo_su_sucursal(self):
+        self.client.force_authenticate(self.empleado)
+        self.assertEqual(self._sucursales({"herramienta": self.herramienta.id}), {self.central.id})
+        self.assertEqual(self._sucursales({"sucursal": self.central.id}), {self.central.id})
+
+    def test_pedir_otra_sucursal_es_403_y_el_detalle_404(self):
+        self.client.force_authenticate(self.empleado)
+        self.assertEqual(self.client.get(URL, {"sucursal": self.norte.id}).status_code, 403)
+        self.assertEqual(self.client.get(f"{URL}{self.de_norte}/").status_code, 404)
+        self.assertEqual(self.client.get(f"{URL}{self.de_central}/").status_code, 200)
+
+    def test_administrador_y_supervisor_ven_todas(self):
+        for usuario in (self.admin, self.supervisor):
+            self.client.force_authenticate(usuario)
+            with self.subTest(rol=usuario.rol):
+                self.assertEqual(self._sucursales(), {self.central.id, self.norte.id})
+                self.assertEqual(self.client.get(f"{URL}{self.de_norte}/").status_code, 200)

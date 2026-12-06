@@ -10,7 +10,7 @@ import { HistorialMovimientos } from '../components/HistorialMovimientos'
 import { AjusteForm } from '../components/AjusteForm'
 import { useStock } from '../hooks/useMovimientos'
 import { desgloseCajas } from '../formato'
-import { puedeAjustarStock, sucursalFijaDeAjuste, sucursalFijaDeMovimiento } from '../permisos'
+import { puedeAjustarStock, sucursalDelHistorial, sucursalFijaDeAjuste, sucursalFijaDeMovimiento } from '../permisos'
 import type { Herramienta } from '../../catalogo/api/catalogoApi'
 
 // Entradas y salidas de inventario (HU9) + historial y stock por
@@ -55,6 +55,7 @@ export function MovimientosPage() {
   const sucursalFija = session ? sucursalFijaDeMovimiento(session.rol, session.sucursal_id) : null
   const puedeAjustar = session ? puedeAjustarStock(session.rol) : false
   const sucursalAjuste = session ? sucursalFijaDeAjuste(session.rol, session.sucursal_id) : null
+  const sucursalHistorial = session ? sucursalDelHistorial(session.rol, session.sucursal_id) : null
 
   return (
     <>
@@ -121,7 +122,7 @@ export function MovimientosPage() {
           </div>
           <div className="space-y-5">
             <StockPorSucursal herramienta={herramienta} />
-            <HistorialMovimientos herramienta={herramienta} sucursales={sucursales} />
+            <HistorialMovimientos herramienta={herramienta} sucursales={sucursales} soloSucursal={sucursalHistorial} />
           </div>
         </div>
       )}

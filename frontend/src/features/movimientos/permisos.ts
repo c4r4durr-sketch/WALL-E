@@ -20,3 +20,9 @@ export function sucursalFijaDeMovimiento(rol: Rol, sucursalId: number | null): n
 export function sucursalFijaDeAjuste(rol: Rol, sucursalId: number | null): number | null {
   return sucursalFijaDeMovimiento(rol, sucursalId)
 }
+
+// Espejo del use case historial del backend: el Empleado solo ve los
+// movimientos de su sucursal (el backend filtra igual); null = todas.
+export function sucursalDelHistorial(rol: Rol, sucursalId: number | null): number | null {
+  return rol === Rol.EMPLEADO ? sucursalId : null
+}

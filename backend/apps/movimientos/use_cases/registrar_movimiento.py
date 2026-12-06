@@ -324,7 +324,20 @@ def consultar_stock(
 
 def historial(
     movimientos: MovimientoRepository,
+    actor: Actor,
     herramienta_id: Optional[int] = None,
     sucursal_id: Optional[int] = None,
 ) -> list[Movimiento]:
+    """El Empleado solo ve los movimientos de su sucursal: sin filtro se le
+    aplica el de su sucursal, y pedir otra es SucursalNoPermitidaError.
+    Administrador y Supervisor ven todas (el Supervisor consulta el stock y
+    el historial de las dos para decidir transferencias)."""
+    if Rol(actor.rol) == Rol.EMPLEADO:
+        if sucursal_id is not None and sucursal_id != actor.sucursal_id:
+            raise SucursalNoPermitidaError(sucursal_id)
+        sucursal_id = actor.sucursal_id
     return movimientos.listar(herramienta_id=herramienta_id, sucursal_id=sucursal_id)
+
+
+def puede_ver(actor: Actor, movimiento: Movimiento) -> bool:
+    return Rol(actor.rol) != Rol.EMPLEADO or movimiento.sucursal_id == actor.sucursal_id

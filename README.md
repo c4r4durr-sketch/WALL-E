@@ -304,6 +304,7 @@ Las reglas visuales están en `docs/DISENO.md`.
 | Puede… | Administrador | Supervisor | Empleado |
 |---|:-:|:-:|:-:|
 | Ver panel, catálogo, stock, indicadores (EOQ, ROP, ABC), proveedores y promociones | ✔ | ✔ | ✔ |
+| Ver el historial de movimientos | Todas las sucursales | Todas las sucursales | Solo su sucursal |
 | Registrar entradas, salidas e ingresos por lote | Todas las sucursales | Solo su sucursal | Solo su sucursal |
 | Registrar ajustes de stock (con motivo) | Todas las sucursales | Su sucursal | — |
 | Solicitar transferencias | Desde cualquier sucursal | Solo desde su sucursal | Solo desde su sucursal |

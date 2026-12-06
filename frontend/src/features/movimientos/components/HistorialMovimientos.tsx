@@ -7,9 +7,10 @@ import type { Movimiento, TipoMovimiento } from '../api/movimientosApi'
 import { useHistorialMovimientos } from '../hooks/useMovimientos'
 import { ETIQUETA, cajas } from '../formato'
 
-// Historial de movimientos de una herramienta (todas las sucursales, del
-// más reciente al más antiguo), HU11. El stock por sucursal lo muestra la
-// página, arriba.
+// Historial de movimientos de una herramienta (del más reciente al más
+// antiguo), HU11: todas las sucursales, o solo la suya para el Empleado
+// (el backend lo filtra igual). El stock por sucursal lo muestra la página,
+// arriba.
 
 // Tipos que suman al stock (espejo de EFECTO_EN_STOCK del backend).
 const SUMA = new Set<TipoMovimiento>(['ENTRADA', 'AJUSTE_POSITIVO', 'TRANSFERENCIA_ENTRADA'])
@@ -21,15 +22,18 @@ function cantidadRegistrada(m: Movimiento): string {
 interface Props {
   herramienta: Herramienta
   sucursales: Sucursal[]
+  // Empleado: su sucursal (el backend solo le devuelve esa); null = todas.
+  soloSucursal?: number | null
 }
 
-export function HistorialMovimientos({ herramienta, sucursales }: Props) {
+export function HistorialMovimientos({ herramienta, sucursales, soloSucursal = null }: Props) {
   const { data: movimientos, isLoading, isError } = useHistorialMovimientos(herramienta.id)
   const nombreSucursal = (id: number) => sucursales.find((s) => s.id === id)?.nombre ?? `#${id}`
+  const alcance = soloSucursal === null ? 'todas las sucursales' : `solo ${nombreSucursal(soloSucursal)}`
 
   return (
     <Card sinPadding className="overflow-hidden">
-      <CardHeader className="px-6 pb-4 pt-6" titulo="Historial" descripcion={`${herramienta.codigo} · ${herramienta.nombre}, todas las sucursales`} />
+      <CardHeader className="px-6 pb-4 pt-6" titulo="Historial" descripcion={`${herramienta.codigo} · ${herramienta.nombre}, ${alcance}`} />
       {isLoading && <SkeletonFilas filas={5} columnas={5} />}
       {isError && <Aviso tono="error" className="mx-6 mb-6">No se pudo cargar el historial.</Aviso>}
       {movimientos?.length === 0 && (
