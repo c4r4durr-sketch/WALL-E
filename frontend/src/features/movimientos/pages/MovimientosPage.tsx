@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeftRight, PackagePlus } from 'lucide-react'
-import { Card, Cargando, EmptyState, Field, PageHeader, ProductImage, Select, Skeleton, StatCard, clasesBoton } from '../../../components/ui'
+import { Aviso, Button, Card, Cargando, EmptyState, Field, PageHeader, ProductImage, Select, Skeleton, StatCard, clasesBoton } from '../../../components/ui'
 import { getSession } from '../../auth/session'
 import { useHerramientas } from '../../catalogo/hooks/useHerramientas'
 import { useSucursales } from '../../usuarios/hooks/useSucursales'
@@ -47,8 +47,10 @@ function StockPorSucursal({ herramienta }: { herramienta: Herramienta }) {
 
 export function MovimientosPage() {
   const session = getSession()
-  const { data: herramientas, isLoading } = useHerramientas()
-  const { data: sucursales } = useSucursales()
+  const catalogo = useHerramientas()
+  const { data: herramientas, isLoading } = catalogo
+  const listaSucursales = useSucursales()
+  const { data: sucursales } = listaSucursales
   const [herramientaId, setHerramientaId] = useState<number | null>(null)
 
   const herramienta = herramientas?.find((h) => h.id === herramientaId) ?? null
@@ -70,6 +72,19 @@ export function MovimientosPage() {
           </Link>
         }
       />
+
+      {/* N° 22: sin esto, un fallo dejaba el select vacío (o la página sin
+          formulario, si fallaban las sucursales) sin explicación. */}
+      {catalogo.isError && (
+        <Aviso tono="error" accion={<Button tamano="sm" onClick={() => catalogo.refetch()}>Reintentar</Button>}>
+          No se pudo cargar el catálogo de herramientas.
+        </Aviso>
+      )}
+      {listaSucursales.isError && (
+        <Aviso tono="error" accion={<Button tamano="sm" onClick={() => listaSucursales.refetch()}>Reintentar</Button>}>
+          No se pudieron cargar las sucursales.
+        </Aviso>
+      )}
 
       <Card className="flex items-center gap-5">
         {herramienta ? (

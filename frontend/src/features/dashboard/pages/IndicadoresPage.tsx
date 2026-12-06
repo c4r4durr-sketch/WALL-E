@@ -1,6 +1,6 @@
 import { useSearchParams } from 'react-router-dom'
 import { Gauge } from 'lucide-react'
-import { Card, EmptyState, Field, PageHeader, ProductImage, Select, Skeleton } from '../../../components/ui'
+import { Aviso, Button, Card, EmptyState, Field, PageHeader, ProductImage, Select, Skeleton } from '../../../components/ui'
 import { useHerramientas } from '../../catalogo/hooks/useHerramientas'
 import { DetalleEOQROP } from '../components/DetalleEOQROP'
 import { TablaEOQPorSucursal } from '../components/TablaEOQPorSucursal'
@@ -10,7 +10,7 @@ import { TablaEOQPorSucursal } from '../components/TablaEOQPorSucursal'
 // así se llega directo desde la clasificación ABC.
 export function IndicadoresPage() {
   const [params, setParams] = useSearchParams()
-  const { data: herramientas, isLoading } = useHerramientas()
+  const { data: herramientas, isLoading, isError, refetch } = useHerramientas()
   const id = Number(params.get('herramienta')) || null
   const herramienta = herramientas?.find((h) => h.id === id) ?? null
 
@@ -25,6 +25,13 @@ export function IndicadoresPage() {
         titulo="Indicadores"
         subtitulo="Cuánto pedir (EOQ) y cuándo pedir (punto de reorden) de cada herramienta."
       />
+
+      {/* N° 22: sin esto, un fallo dejaba el select vacío sin explicación. */}
+      {isError && (
+        <Aviso tono="error" accion={<Button tamano="sm" onClick={() => refetch()}>Reintentar</Button>}>
+          No se pudo cargar el catálogo de herramientas.
+        </Aviso>
+      )}
 
       <Card className="flex items-center gap-5">
         {herramienta ? (

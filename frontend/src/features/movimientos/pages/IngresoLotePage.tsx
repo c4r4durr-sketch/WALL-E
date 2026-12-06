@@ -83,8 +83,10 @@ function erroresDelLote(error: unknown) {
 
 export function IngresoLotePage() {
   const session = getSession()
-  const { data: herramientas, isLoading } = useHerramientas()
-  const { data: sucursales } = useSucursales()
+  const catalogo = useHerramientas()
+  const { data: herramientas, isLoading } = catalogo
+  const listaSucursales = useSucursales()
+  const { data: sucursales } = listaSucursales
   const sucursalFija = session ? sucursalFijaDeMovimiento(session.rol, session.sucursal_id) : null
 
   const [sucursal, setSucursal] = useState(sucursalFija ? String(sucursalFija) : '')
@@ -164,6 +166,17 @@ export function IngresoLotePage() {
           </Link>
         }
       />
+
+      {catalogo.isError && (
+        <Aviso tono="error" accion={<Button tamano="sm" onClick={() => catalogo.refetch()}>Reintentar</Button>}>
+          No se pudo cargar el catálogo de herramientas.
+        </Aviso>
+      )}
+      {listaSucursales.isError && (
+        <Aviso tono="error" accion={<Button tamano="sm" onClick={() => listaSucursales.refetch()}>Reintentar</Button>}>
+          No se pudieron cargar las sucursales.
+        </Aviso>
+      )}
 
       <form onSubmit={handleSubmit} noValidate className="space-y-5">
         <Card>
