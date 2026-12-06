@@ -33,12 +33,11 @@ Beymar = frontend. Repo: `github.com/c4r4durr-sketch/WALL-E`, rama `main`.
 
 ## Estado de las historias (verificado en el código, 03/12/2026)
 
-**26 hechas y 1 parcial** (de 27).
+**Las 27 hechas** (57 de 57 puntos).
 
 | Estado | Historias |
 |---|---|
-| ✅ Hechas | HU1–HU24, HU26, HU27 |
-| 🟡 Parcial | **HU25**: Excel en Cierre diario, Antigüedad, ABC y Reportes; falta en Productos para pedir, Reposición e Historial |
+| ✅ Hechas | HU1–HU27 |
 
 ## Entorno real de esta máquina (verificado 22/09/2026)
 - **PostgreSQL 18.6 nativo** (servicio de Windows `postgresql-x64-18`) en
@@ -99,7 +98,7 @@ Beymar = frontend. Repo: `github.com/c4r4durr-sketch/WALL-E`, rama `main`.
 | **Cierre diario** (HU14) | `GET /api/indicadores/cierre-diario/?sucursal=&fecha=`: movimientos del día en hora de La Paz, totales por tipo, salidas destacadas. Admin cualquier sucursal, Supervisor la suya, Empleado 403; fecha futura 400 | `/cierre-diario` (Admin y Supervisor): fecha y sucursal, tarjetas de totales, tabla y aviso si no hubo salidas |
 | **Antigüedad del stock** (HU22) | `GET /api/indicadores/antiguedad/?sucursal=&dias_minimos=`: por herramienta y sucursal con stock, días sin venta, tramo (0–30, 31–40, 41–90, más de 90), estancada (> 40 días) y valor inmovilizado (stock × costo unitario). Admin todas o una sucursal, Supervisor la suya, Empleado 403. Misma regla que el panel (`domain/antiguedad.py`) | `/antiguedad` (Admin y Supervisor, grupo Análisis): sucursal, rango de días, tarjetas y tabla por tramo |
 | **Promociones** (HU23) | Tabla `promociones` (catalogo, `0007`); reglas en `indicadores/use_cases/promociones.py`. `GET /api/indicadores/promociones/?vigentes=` (todos), `POST` (Admin en cualquier sucursal, Supervisor en la suya; solo herramientas estancadas en esa sucursal; descuento opcional 1–90 %, `0008`; desde hoy hasta `fecha_fin`; una vigente por herramienta y sucursal → 409), `POST .../<id>/terminar/` (quitarla; mismos permisos). Sin editar ni borrar; auditadas | `/promociones` (todos; quitar: Admin y Supervisor de esa sucursal), botón "Promocionar" en `/antiguedad` y etiqueta en catálogo y panel |
-| **Excel** (HU25) | `GET .../cierre-diario/excel/`, `.../antiguedad/excel/` y `.../abc/excel/`: el mismo caso de uso, filtros y permisos que la versión JSON; el .xlsx lo arma `indicadores/interfaces/excel.py` (openpyxl); reporte vacío → 409 con aviso, sin archivo | Botón "Exportar a Excel" en Cierre diario, Antigüedad del stock y Clasificación ABC |
+| **Excel** (HU25) | `GET .../cierre-diario/excel/`, `.../antiguedad/excel/`, `.../abc/excel/`, `.../productos-para-pedir/excel/`, `.../reposicion/excel/`, `.../estadisticas/excel/` y `/api/auditoria/historial/excel/` (hasta 5.000 filas, avisa si se corta): el mismo caso de uso, filtros y permisos que la versión JSON; el armado común está en `comun/excel.py` (openpyxl); reporte vacío → 409 con aviso, sin archivo | Botón "Exportar a Excel" en Cierre diario, Antigüedad, Clasificación ABC, Reportes, Productos para pedir, Reposición EOQ y Auditoría |
 | **Dashboard** (HU24) | `GET /api/indicadores/panel/` (todos los roles): alertas de reorden (stock total ≤ ROP, con pedido sugerido = EOQ en cajas), herramientas sin ventas hace > 40 días, totales. Equivale a las vistas SQL `vw_panel_auditoria` / `vw_alertas_reorden` / `vw_herramientas_estancadas` | `/` (inicio): indicadores + tablas de alertas y estancadas |
 | **EOQ por sucursal y Productos para pedir** (rama `eoq-sucursales`) | `GET /api/indicadores/eoq/<id>/sucursales/` (EOQ/ROP generales + los de cada sucursal activa) y `GET /api/indicadores/productos-para-pedir/?sucursal=` (todos los roles): misma fórmula con lo vendido en 12 meses y el stock de esa sucursal; S, H y tiempo de entrega del catálogo. Hay que pedir si stock de la sucursal ≤ su ROP y tiene demanda. Sin ventas en ninguna sucursal: estimada repartida entre las activas. `use_cases/reposicion_por_sucursal.py`; sin migraciones | `/productos-para-pedir` (Análisis): filtro de sucursal, 3 tarjetas y tabla con pedido sugerido en cajas; `/indicadores`: tabla "Por sucursal" bajo las tarjetas |
 | **Reportes estadísticos** | `GET /api/indicadores/estadisticas/{resumen,movimientos-por-mes,top-herramientas,stock-por-sucursal,abc,antiguedad,transferencias,excel}/?desde=&hasta=&sucursal=`: agregaciones del ORM (`indicadores/infrastructure/estadisticas.py`) y casos de uso en `use_cases/estadisticas.py`; sin fechas, últimos 12 meses; Admin todas o una sucursal, Supervisor la suya, Empleado 403 | `/reportes` (Análisis, Admin y Supervisor): filtros con atajos, 5 KPI y 6 gráficos Recharts (carga diferida), Exportar a Excel e Imprimir / PDF |
@@ -183,9 +182,11 @@ set-cookie-parser 2.7.2 → 2.7.3; ninguna versión mayor).
 - Promociones (HU23): etiqueta con descuento opcional en % (no hay precio
   de venta), solo sobre estancadas; la ponen y la quitan el Supervisor en
   su sucursal y el Admin en todas; todos las ven; se quitan, no se borran. Una herramienta con promociones no se elimina.
-- Excel (HU25): solo los reportes con tabla (cierre diario, antigüedad,
-  ABC), con los mismos permisos que su pantalla; sin plantillas ni
-  gráficos. Fechas en hora de La Paz.
+- Excel (HU25): cada reporte con tabla tiene su Excel (cierre diario,
+  antigüedad, ABC, reportes, productos para pedir, reposición e
+  historial), con los mismos filtros y permisos que su pantalla; sin
+  plantillas ni gráficos. Fechas en hora de La Paz. El historial exporta
+  hasta 5.000 filas (las más recientes) y lo dice en el encabezado.
 - Estancamiento: más de 40 días sin una SALIDA real (los ajustes no son
   ventas); si nunca se vendió, se cuenta desde su primer movimiento en esa
   sucursal (el SQL original la marcaba estancada desde el primer día).

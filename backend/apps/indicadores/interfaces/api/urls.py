@@ -8,11 +8,13 @@ from .views import (
     EOQPorHerramientaView,
     EOQPorSucursalView,
     PanelAuditoriaView,
+    ProductosParaPedirExcelView,
     ProductosParaPedirView,
     PromocionesView,
     PuntoReordenPorHerramientaView,
     ReporteAntiguedadExcelView,
     ReporteAntiguedadView,
+    ReposicionExcelView,
     TerminarPromocionView,
 )
 from .views_estadisticas import (
@@ -34,6 +36,8 @@ urlpatterns = [
     path("abc/excel/", ClasificacionABCExcelView.as_view(), name="indicador-abc-excel"),
     path("panel/", PanelAuditoriaView.as_view(), name="panel-auditoria"),
     path("productos-para-pedir/", ProductosParaPedirView.as_view(), name="productos-para-pedir"),
+    path("productos-para-pedir/excel/", ProductosParaPedirExcelView.as_view(), name="productos-para-pedir-excel"),
+    path("reposicion/excel/", ReposicionExcelView.as_view(), name="reposicion-excel"),
     path("antiguedad/", ReporteAntiguedadView.as_view(), name="reporte-antiguedad"),
     path("antiguedad/excel/", ReporteAntiguedadExcelView.as_view(), name="reporte-antiguedad-excel"),
     path("promociones/", PromocionesView.as_view(), name="promociones"),

@@ -23,6 +23,8 @@ from ..domain.value_objects import CAMPOS_AUTOMATICOS, AccionAuditoria, OrigenHi
 
 TAMANO_PAGINA = 25
 TAMANO_MAXIMO = 100
+# Exportación a Excel (HU25): los más recientes, hasta este tope.
+EXPORTACION_MAXIMA = 5000
 ROLES_CON_ACCESO = frozenset({Rol.ADMINISTRADOR, Rol.SUPERVISOR})
 ETIQUETA_ACCION = {
     AccionAuditoria.INSERT: "Alta",
@@ -52,6 +54,12 @@ def campos_cambiados(registro: RegistroHistorial) -> tuple[str, ...]:
     ))
 
 
+def _validar(actor: Actor, filtro: FiltroHistorial) -> None:
+    _exigir_acceso(actor)
+    if filtro.desde and filtro.hasta and filtro.desde > filtro.hasta:
+        raise FiltroInvalidoError({"desde": "La fecha inicial no puede ser posterior a la final."})
+
+
 def consultar_historial(
     repo: HistorialRepository,
     actor: Actor,
@@ -59,9 +67,7 @@ def consultar_historial(
     pagina: int = 1,
     tamano: int = TAMANO_PAGINA,
 ) -> PaginaHistorial:
-    _exigir_acceso(actor)
-    if filtro.desde and filtro.hasta and filtro.desde > filtro.hasta:
-        raise FiltroInvalidoError({"desde": "La fecha inicial no puede ser posterior a la final."})
+    _validar(actor, filtro)
     pagina = max(1, pagina)
     tamano = min(max(1, tamano), TAMANO_MAXIMO)
     total, registros = repo.buscar(filtro, desde=(pagina - 1) * tamano, limite=tamano)
@@ -81,3 +87,17 @@ def opciones_de_filtro(repo: HistorialRepository, actor: Actor) -> dict[str, lis
         "acciones": [OpcionFiltro(a.value, ETIQUETA_ACCION[a]) for a in AccionAuditoria],
         "origenes": [OpcionFiltro(o.value, ETIQUETA_ORIGEN[o]) for o in OrigenHistorial],
     }
+
+
+def exportar_historial(
+    repo: HistorialRepository, actor: Actor, filtro: FiltroHistorial, limite: int = EXPORTACION_MAXIMA
+) -> PaginaHistorial:
+    """HU25: todos los registros del filtro (no una página), del más
+    reciente al más antiguo, hasta `limite`. Mismos permisos y reglas que la
+    consulta; `total` dice cuántos hay en realidad, por si se cortó."""
+    _validar(actor, filtro)
+    total, registros = repo.buscar(filtro, desde=0, limite=limite)
+    return PaginaHistorial(
+        total=total, pagina=1, tamano=limite,
+        resultados=tuple(replace(r, campos_cambiados=campos_cambiados(r)) for r in registros),
+    )

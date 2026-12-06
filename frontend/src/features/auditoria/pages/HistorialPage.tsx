@@ -24,6 +24,7 @@ import { mensajeDeError } from '../../../shared/api/errores'
 import { fechaHora, hoyEnLaPaz } from '../../../shared/formato'
 import { reglas } from '../../../shared/validacion'
 import { DetalleCambio } from '../components/DetalleCambio'
+import { ExportarExcel } from '../../reportes/components/ExportarExcel'
 import { useHistorial, useOpcionesHistorial } from '../hooks/useHistorial'
 import type { AccionAuditoria, FiltroHistorial, RegistroHistorial } from '../api/auditoriaApi'
 
@@ -84,6 +85,9 @@ export function HistorialPage() {
     setAbiertoId(null)
   }
 
+  const paramsExcel = Object.fromEntries(
+    Object.entries(filtro).filter(([campo, v]) => campo !== 'pagina' && v !== '' && v !== undefined),
+  )
   const hayFiltros = Object.entries(filtro).some(([campo, v]) => campo !== 'pagina' && v)
 
   return (
@@ -92,6 +96,16 @@ export function HistorialPage() {
         migas={['Administración', 'Auditoría']}
         titulo="Auditoría"
         subtitulo="Registro automático de altas, ediciones y bajas, con su autor. Solo lectura."
+        acciones={
+          // Mismos filtros que la tabla (sin la página): hasta 5.000 filas.
+          <ExportarExcel
+            url="/auditoria/historial/excel/"
+            params={paramsExcel}
+            nombre="historial"
+            deshabilitado={!pagina || filtroInvalido}
+            vacio={pagina?.total === 0}
+          />
+        }
       />
 
       <Card className="grid grid-cols-[repeat(6,minmax(0,1fr))_auto] items-start gap-4">

@@ -215,6 +215,15 @@
     y totales) ya se cumplían; se agregó CA3: un reporte vacío no genera
     archivo (el endpoint responde 409 con el aviso y el botón lo muestra
     sin descargar).
+    **Completada el 05/12/2026** (CA1, «cada reporte»): se agregaron
+    `GET /api/indicadores/productos-para-pedir/excel/?sucursal=`,
+    `GET /api/indicadores/reposicion/excel/` y
+    `GET /api/auditoria/historial/excel/` (mismos filtros que la pantalla;
+    hasta 5.000 filas, las más recientes, y el encabezado avisa si se
+    cortó; en una edición, solo los campos que cambiaron, con su valor
+    antes y después; la contraseña nunca aparece). El armado del .xlsx
+    pasó a `apps/comun/excel.py`, compartido por indicadores y auditoría.
+    Con esto las 27 historias quedan hechas.
 21. **Datos de ejemplo (`manage.py cargar_demo`).** **Base de datos:** sin
     cambios de estructura; solo carga datos. Con `--reiniciar` borra las
     filas de `herramientas` (y sus fotos), `movimientos`, `transferencias`,

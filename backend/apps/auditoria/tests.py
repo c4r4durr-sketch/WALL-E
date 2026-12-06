@@ -247,3 +247,70 @@ class ValidacionFiltroHistorialApiTests(APITestCase):
         respuesta = self.client.get(URL, {"desde": self.hoy.isoformat(),
                                           "hasta": (self.hoy - timedelta(days=3)).isoformat()})
         self.assertEqual(respuesta.status_code, 400)
+
+
+class HistorialExcelTests(HistorialApiTests):
+    """HU25: el historial se exporta con los mismos filtros y permisos."""
+
+    URL_EXCEL = f"{URL}excel/"
+
+    def _filas(self, respuesta):
+        from io import BytesIO
+        from openpyxl import load_workbook
+
+        hoja = load_workbook(BytesIO(respuesta.content)).active
+        return [[c.value for c in fila] for fila in hoja.iter_rows()]
+
+    def test_excel_con_filtro_de_tabla(self):
+        respuesta = self.client.get(self.URL_EXCEL, {"tabla": "catalogo.Herramienta"})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertIn('filename="historial-', respuesta["Content-Disposition"])
+        filas = self._filas(respuesta)
+        self.assertEqual(filas[0][0], "Historial de modificaciones")
+        self.assertIn("Tabla Herramientas · 2 cambios", filas[1][0])
+        self.assertEqual(filas[3][:6], ["Fecha", "Usuario", "Acción", "Tabla", "Registro", "Campos cambiados"])
+        edicion, alta = filas[4], filas[5]  # del más reciente al más antiguo
+        self.assertEqual(edicion[1:6], ["admin_test", "Edición", "Herramientas", str(self.herramienta_id), "nombre"])
+        self.assertEqual((edicion[6], edicion[7]), ("nombre: Taladro", "nombre: Taladro grande"))
+        self.assertEqual(alta[2], "Alta")
+        self.assertIsNone(alta[6])  # un alta no tiene "antes"
+
+    def test_la_password_no_aparece_en_el_excel(self):
+        self.emp.refresh_from_db()
+        texto = str(self._filas(self.client.get(self.URL_EXCEL, {"tabla": "usuarios.Usuario"})))
+        self.assertIn("(cambiada)", texto)
+        self.assertNotIn(self.emp.password, texto)
+
+    def test_sin_resultados_409_y_permisos(self):
+        respuesta = self.client.get(self.URL_EXCEL, {"tabla": "no.Existe"})
+        self.assertEqual(respuesta.status_code, 409)
+        self.assertIn("vacío", respuesta.json()["detail"])
+        self.client.force_authenticate(self.sup)
+        self.assertEqual(self.client.get(self.URL_EXCEL).status_code, 200)
+        self.client.force_authenticate(self.emp)
+        self.assertEqual(self.client.get(self.URL_EXCEL).status_code, 403)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get(self.URL_EXCEL).status_code, 401)
+
+    def test_fechas_invertidas_400(self):
+        from django.utils import timezone
+
+        hoy = timezone.localdate()
+        respuesta = self.client.get(self.URL_EXCEL, {"desde": hoy, "hasta": hoy - timedelta(days=1)})
+        self.assertEqual(respuesta.status_code, 400)
+
+    def test_tope_de_filas_avisa_en_el_detalle(self):
+        from apps.auditoria.interfaces.excel import excel_historial
+        from apps.auditoria.infrastructure.repositories import HistorialRepositoryDjango
+        from apps.auditoria.use_cases.consultar_historial import exportar_historial
+
+        admin = Actor(usuario_id=self.admin.id, rol=Rol.ADMINISTRADOR, sucursal_id=None)
+        pagina = exportar_historial(HistorialRepositoryDjango(), admin, FiltroHistorial(), limite=2)
+        self.assertEqual(len(pagina.resultados), 2)
+        self.assertGreater(pagina.total, 2)
+        contenido, _ = excel_historial(pagina, FiltroHistorial(), timezone.localdate())
+        from io import BytesIO
+        from openpyxl import load_workbook
+
+        detalle = load_workbook(BytesIO(contenido)).active["A2"].value
+        self.assertIn(f"los 2 más recientes de {pagina.total}", detalle)

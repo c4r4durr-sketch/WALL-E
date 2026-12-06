@@ -5,20 +5,25 @@ reglas aplicados) y lo escribe como .xlsx. No calcula nada nuevo, así el
 Excel siempre muestra lo mismo que la pantalla.
 """
 
-from dataclasses import dataclass
-from datetime import date, datetime
-from decimal import Decimal
-from io import BytesIO
-from typing import Any, Iterable, Optional, Sequence
+from datetime import date
+from typing import Optional, Sequence
 
-from django.http import HttpResponse
-from django.utils import timezone
-from django.utils.text import slugify
 from openpyxl import Workbook
-from openpyxl.styles import Alignment, Font, PatternFill
-from openpyxl.utils import get_column_letter
 
-from ..domain.entities import ClasificacionABC, CierreDiario, ReporteAntiguedad
+from apps.comun.excel import (  # noqa: F401  (TIPO_XLSX y respuesta_excel los usan las vistas)
+    FORMATO_FECHA_HORA,
+    FORMATO_MONTO,
+    FORMATO_PORCENTAJE,
+    TIPO_XLSX,
+    Columna,
+    escribir_hoja,
+    generado,
+    guardar,
+    libro_de_una_hoja,
+    respuesta_excel,
+)
+
+from ..domain.entities import ClasificacionABC, CierreDiario, PanelAuditoria, ProductosParaPedir, ReporteAntiguedad
 from ..domain.estadisticas import (
     AntiguedadPorTramo,
     EstadisticaABC,
@@ -29,8 +34,6 @@ from ..domain.estadisticas import (
     TopHerramientas,
 )
 
-TIPO_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-
 # Mismos textos que la pantalla (frontend/src/features/movimientos/formato.ts).
 NOMBRE_TIPO = {
     "ENTRADA": "Entrada",
@@ -40,93 +43,6 @@ NOMBRE_TIPO = {
     "TRANSFERENCIA_SALIDA": "Transferencia enviada",
     "TRANSFERENCIA_ENTRADA": "Transferencia recibida",
 }
-
-FORMATO_MONTO = "#,##0.00"
-FORMATO_PORCENTAJE = '0.00"%"'
-FORMATO_FECHA_HORA = "dd/mm/yyyy hh:mm"
-
-
-@dataclass(frozen=True)
-class Columna:
-    titulo: str
-    ancho: int = 14
-    formato: Optional[str] = None
-
-
-def _a_celda(valor: Any) -> Any:
-    # Excel no guarda zona horaria: las fechas van en hora de La Paz, como
-    # en la pantalla.
-    if isinstance(valor, datetime):
-        return timezone.localtime(valor).replace(tzinfo=None)
-    if isinstance(valor, Decimal):
-        return float(valor)
-    return valor
-
-
-def _escribir_hoja(
-    hoja,
-    titulo: str,
-    detalle: str,
-    columnas: Sequence[Columna],
-    filas: Iterable[Sequence[Any]],
-    total: Optional[Sequence[Any]] = None,
-) -> None:
-    hoja.title = titulo[:31]  # límite de Excel para el nombre de la hoja
-    hoja.append([titulo])
-    hoja["A1"].font = Font(size=14, bold=True)
-    hoja.append([detalle])
-    hoja["A2"].font = Font(color="6E6E73")
-    hoja.append([])
-
-    hoja.append([c.titulo for c in columnas])
-    fila_cabecera = hoja.max_row
-    for celda in hoja[fila_cabecera]:
-        celda.font = Font(bold=True)
-        celda.fill = PatternFill("solid", fgColor="F2F2F5")
-        celda.alignment = Alignment(vertical="center")
-    hoja.freeze_panes = f"A{fila_cabecera + 1}"
-
-    for fila in filas:
-        hoja.append([_a_celda(v) for v in fila])
-    if total is not None:
-        hoja.append([_a_celda(v) for v in total])
-        for celda in hoja[hoja.max_row]:
-            celda.font = Font(bold=True)
-
-    for indice, columna in enumerate(columnas, start=1):
-        hoja.column_dimensions[get_column_letter(indice)].width = columna.ancho
-        if columna.formato:
-            for (celda,) in hoja.iter_rows(min_row=fila_cabecera + 1, min_col=indice, max_col=indice):
-                celda.number_format = columna.formato
-
-
-def _guardar(libro: Workbook) -> bytes:
-    salida = BytesIO()
-    libro.save(salida)
-    return salida.getvalue()
-
-
-def _libro(
-    titulo: str,
-    detalle: str,
-    columnas: Sequence[Columna],
-    filas: Iterable[Sequence[Any]],
-    total: Optional[Sequence[Any]] = None,
-) -> bytes:
-    libro = Workbook()
-    _escribir_hoja(libro.active, titulo, detalle, columnas, filas, total)
-    return _guardar(libro)
-
-
-def respuesta_excel(contenido: bytes, nombre: str) -> HttpResponse:
-    respuesta = HttpResponse(contenido, content_type=TIPO_XLSX)
-    respuesta["Content-Disposition"] = f'attachment; filename="{slugify(nombre)}.xlsx"'
-    return respuesta
-
-
-def _generado() -> str:
-    return f"Generado el {timezone.localtime().strftime('%d/%m/%Y %H:%M')} (hora de La Paz)"
-
 
 def excel_cierre_diario(cierre: CierreDiario) -> tuple[bytes, str]:
     columnas = [
@@ -140,9 +56,9 @@ def excel_cierre_diario(cierre: CierreDiario) -> tuple[bytes, str]:
         for l in cierre.lineas
     ]
     total = ("Total de salidas del día", "", "", "", "", "", cierre.total_salidas_unidades, "", "")
-    detalle = f"{cierre.sucursal_nombre} · {cierre.fecha:%d/%m/%Y} · {_generado()}"
+    detalle = f"{cierre.sucursal_nombre} · {cierre.fecha:%d/%m/%Y} · {generado()}"
     nombre = f"cierre-diario-{cierre.sucursal_nombre}-{cierre.fecha.isoformat()}"
-    return _libro("Cierre diario", detalle, columnas, filas, total), nombre
+    return libro_de_una_hoja("Cierre diario", detalle, columnas, filas, total), nombre
 
 
 def excel_antiguedad(reporte: ReporteAntiguedad, sucursal_nombre: Optional[str]) -> tuple[bytes, str]:
@@ -162,9 +78,9 @@ def excel_antiguedad(reporte: ReporteAntiguedad, sucursal_nombre: Optional[str])
     alcance = sucursal_nombre or "Todas las sucursales"
     filtro = f" · desde {reporte.dias_minimos} días sin venta" if reporte.dias_minimos else ""
     detalle = (f"{alcance}{filtro} · estancada = más de {reporte.dias_para_estancamiento} días; el total de "
-               f"valor es solo de las estancadas · {_generado()}")
+               f"valor es solo de las estancadas · {generado()}")
     nombre = f"antiguedad-{alcance}-{reporte.fecha.isoformat()}"
-    return _libro("Antigüedad del stock", detalle, columnas, filas, total), nombre
+    return libro_de_una_hoja("Antigüedad del stock", detalle, columnas, filas, total), nombre
 
 
 def excel_abc(clasificacion: Sequence[ClasificacionABC], hoy: date) -> tuple[bytes, str]:
@@ -178,8 +94,66 @@ def excel_abc(clasificacion: Sequence[ClasificacionABC], hoy: date) -> tuple[byt
         for c in clasificacion
     ]
     total = ("Total", "", "", sum(c.unidades_vendidas for c in clasificacion), "", "")
-    detalle = f"Por unidades vendidas en los últimos 12 meses · A < 80 %, B < 95 % · {_generado()}"
-    return _libro("Clasificación ABC", detalle, columnas, filas, total), f"clasificacion-abc-{hoy.isoformat()}"
+    detalle = f"Por unidades vendidas en los últimos 12 meses · A < 80 %, B < 95 % · {generado()}"
+    return libro_de_una_hoja("Clasificación ABC", detalle, columnas, filas, total), f"clasificacion-abc-{hoy.isoformat()}"
+
+
+def _cajas(pedido: Optional[float], unidades_por_caja: int) -> Optional[int]:
+    """Pedido sugerido (unidades, ya en cajas cerradas) expresado en cajas,
+    como en la pantalla (dashboard/formato.ts::pedidoEnCajas)."""
+    if pedido is None:
+        return None
+    return round(round(pedido) / unidades_por_caja) if unidades_por_caja > 1 else round(pedido)
+
+
+def _unidades(pedido: Optional[float]) -> Optional[int]:
+    return None if pedido is None else round(pedido)
+
+
+FALTAN_COSTOS = "Faltan costos en el catálogo"
+
+
+def excel_reposicion(panel: PanelAuditoria, hoy: date) -> tuple[bytes, str]:
+    """Pantalla «Reposición EOQ»: las alertas de reorden del panel (stock
+    total de todas las sucursales)."""
+    columnas = [
+        Columna("Código", 14), Columna("Herramienta", 36), Columna("Stock total", 12),
+        Columna("Punto de reorden", 16, "0.00"), Columna("Unidades por caja", 16),
+        Columna("Pedido sugerido (cajas)", 22), Columna("Pedido sugerido (unidades)", 24),
+    ]
+    filas = [
+        (a.codigo, a.nombre, a.stock_total, a.punto_reorden, a.unidades_por_caja,
+         _cajas(a.pedido_sugerido, a.unidades_por_caja) if a.pedido_sugerido is not None else FALTAN_COSTOS,
+         _unidades(a.pedido_sugerido))
+        for a in panel.alertas
+    ]
+    sin_datos = (f" · {panel.herramientas_sin_datos_rop} sin demanda o tiempo de entrega (no se calcula su ROP)"
+                 if panel.herramientas_sin_datos_rop else "")
+    detalle = f"Stock total de todas las sucursales en o bajo su punto de reorden{sin_datos} · {generado()}"
+    return libro_de_una_hoja("Reposición EOQ", detalle, columnas, filas), f"reposicion-eoq-{hoy.isoformat()}"
+
+
+def excel_productos_para_pedir(
+    reporte: ProductosParaPedir, sucursal_nombre: Optional[str], hoy: date
+) -> tuple[bytes, str]:
+    columnas = [
+        Columna("Código", 14), Columna("Herramienta", 36), Columna("Sucursal", 16), Columna("Stock", 10),
+        Columna("Punto de reorden", 16, "0.00"), Columna("Vendido en 12 meses", 18),
+        Columna("Demanda usada", 15), Columna("Fuente de la demanda", 20), Columna("Unidades por caja", 16),
+        Columna("Pedido sugerido (cajas)", 22), Columna("Pedido sugerido (unidades)", 24),
+    ]
+    filas = [
+        (l.codigo, l.nombre, l.sucursal_nombre, l.stock, l.punto_reorden, l.demanda_observada, l.demanda_usada,
+         "Observada" if l.fuente_demanda == "OBSERVADA" else "Estimada (sin ventas)", l.unidades_por_caja,
+         _cajas(l.eoq_ajustado_cajas, l.unidades_por_caja) if l.eoq_ajustado_cajas is not None else FALTAN_COSTOS,
+         _unidades(l.eoq_ajustado_cajas))
+        for l in reporte.lineas
+    ]
+    alcance = sucursal_nombre or "Todas las sucursales"
+    detalle = (f"{alcance} · {reporte.total_lineas} líneas de {reporte.total_herramientas} herramientas · "
+               f"stock de la sucursal en o bajo su punto de reorden · {generado()}")
+    return (libro_de_una_hoja("Productos para pedir", detalle, columnas, filas),
+            f"productos-para-pedir-{alcance}-{hoy.isoformat()}")
 
 
 # --- Reportes estadísticos (/reportes): un libro, una hoja por gráfico ---
@@ -206,8 +180,8 @@ def excel_estadisticas(datos: dict, sucursal_nombre: Optional[str]) -> tuple[byt
     periodo = resumen.periodo
     alcance = sucursal_nombre or "Todas las sucursales"
     rango = f"{periodo.desde:%d/%m/%Y} al {periodo.hasta:%d/%m/%Y}"
-    detalle = f"{alcance} · {rango} · {_generado()}"
-    al_cierre = f"{alcance} · al cierre del {periodo.hasta:%d/%m/%Y} · {_generado()}"
+    detalle = f"{alcance} · {rango} · {generado()}"
+    al_cierre = f"{alcance} · al cierre del {periodo.hasta:%d/%m/%Y} · {generado()}"
 
     libro = Workbook()
     hojas = [
@@ -253,5 +227,5 @@ def excel_estadisticas(datos: dict, sucursal_nombre: Optional[str]) -> tuple[byt
     ]
     for indice, (titulo, texto, columnas, filas, total) in enumerate(hojas):
         hoja = libro.active if indice == 0 else libro.create_sheet()
-        _escribir_hoja(hoja, titulo, texto, columnas, filas, total)
-    return _guardar(libro), f"reportes-{alcance}-{periodo.desde.isoformat()}-{periodo.hasta.isoformat()}"
+        escribir_hoja(hoja, titulo, texto, columnas, filas, total)
+    return guardar(libro), f"reportes-{alcance}-{periodo.desde.isoformat()}-{periodo.hasta.isoformat()}"

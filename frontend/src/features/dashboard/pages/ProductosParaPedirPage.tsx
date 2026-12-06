@@ -24,6 +24,7 @@ import { GraficoPedirPorSucursal, GraficoStockVsRop } from '../components/Grafic
 import { StatTile } from '../components/StatTile'
 import { pedidoEnCajas } from '../formato'
 import { useProductosParaPedir } from '../hooks/useIndicadores'
+import { ExportarExcel } from '../../reportes/components/ExportarExcel'
 
 // Dashboard "Productos para pedir": por cada sucursal, las herramientas
 // cuyo stock está en o bajo el punto de reorden de ESA sucursal (con lo que
@@ -46,6 +47,15 @@ export function ProductosParaPedirPage() {
         migas={['Análisis', 'Productos para pedir']}
         titulo="Productos para pedir"
         subtitulo="Por sucursal: herramientas con stock en o bajo su punto de reorden y cuánto pedir (EOQ en cajas cerradas)."
+        acciones={
+          <ExportarExcel
+            url="/indicadores/productos-para-pedir/excel/"
+            params={sucursal ? { sucursal } : {}}
+            nombre="productos-para-pedir"
+            deshabilitado={!data}
+            vacio={data?.lineas.length === 0}
+          />
+        }
       />
 
       <Card className="mb-5">
