@@ -385,8 +385,16 @@
     el error se muestra en su fila (CA2); cada línea queda como una entrada
     en el historial, con el motivo «Ingreso por lote: <referencia>» (CA3).
     Decisiones: mismas reglas que una entrada suelta (conversión de cajas,
-    tope de 100.000 por línea y 1.000.000 unidades, el Empleado solo en su
-    sucursal); una herramienta no puede repetirse en el mismo lote (se
-    suma en una fila). La HU dice «como administrador», pero cualquier rol
-    que registra entradas puede usarlo, igual que HU9.
+    tope de 100.000 por línea y 1.000.000 unidades; el Empleado y el
+    Supervisor solo en su sucursal); una herramienta no puede repetirse en
+    el mismo lote (se suma en una fila). La HU dice «como administrador»,
+    pero cualquier rol que registra entradas puede usarlo, igual que HU9.
+
+30. **Permisos del Supervisor por sucursal (tabla de roles).** Tras la
+    auditoría previa al tribunal, el Supervisor opera **solo en su
+    sucursal**, igual que el Empleado: entradas, salidas, ingresos por
+    lote (HU9/HU10) y ajustes (HU27); solo solicita transferencias desde
+    su sucursal y no completa una transferencia que pidió él (HU12). El
+    Administrador opera en todas. Actualizar la tabla de roles y los
+    criterios que digan otra cosa. **Base de datos:** sin cambios.
 

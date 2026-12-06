@@ -18,7 +18,7 @@ import { CANTIDAD, propsEntero, reglas, useFormulario } from '../../../shared/va
 interface Props {
   herramienta: Herramienta
   sucursales: Sucursal[]
-  // Empleado: su sucursal viene fija (solo puede operar en su mostrador).
+  // Empleado y Supervisor: su sucursal viene fija (solo operan en la suya).
   sucursalFija: number | null
 }
 

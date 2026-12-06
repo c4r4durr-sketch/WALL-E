@@ -5,13 +5,12 @@ import { Card, Cargando, EmptyState, Field, PageHeader, ProductImage, Select, Sk
 import { getSession } from '../../auth/session'
 import { useHerramientas } from '../../catalogo/hooks/useHerramientas'
 import { useSucursales } from '../../usuarios/hooks/useSucursales'
-import { Rol } from '../../../shared/types/roles'
 import { MovimientoForm } from '../components/MovimientoForm'
 import { HistorialMovimientos } from '../components/HistorialMovimientos'
 import { AjusteForm } from '../components/AjusteForm'
 import { useStock } from '../hooks/useMovimientos'
 import { desgloseCajas } from '../formato'
-import { puedeAjustarStock, sucursalFijaDeAjuste } from '../permisos'
+import { puedeAjustarStock, sucursalFijaDeAjuste, sucursalFijaDeMovimiento } from '../permisos'
 import type { Herramienta } from '../../catalogo/api/catalogoApi'
 
 // Entradas y salidas de inventario (HU9) + historial y stock por
@@ -53,7 +52,7 @@ export function MovimientosPage() {
   const [herramientaId, setHerramientaId] = useState<number | null>(null)
 
   const herramienta = herramientas?.find((h) => h.id === herramientaId) ?? null
-  const sucursalFija = session?.rol === Rol.EMPLEADO ? session.sucursal_id : null
+  const sucursalFija = session ? sucursalFijaDeMovimiento(session.rol, session.sucursal_id) : null
   const puedeAjustar = session ? puedeAjustarStock(session.rol) : false
   const sucursalAjuste = session ? sucursalFijaDeAjuste(session.rol, session.sucursal_id) : null
 

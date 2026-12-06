@@ -260,6 +260,10 @@ HU13 (en parte) y HU27 de la sección D ya no aplican.
 `is_staff` a las cuentas Supervisor `Marvin` y `Beymar` desde `/admin/`
 (cierra el **N° 5**).
 
+**N° 4 cerrado (05/12/2026):** el Supervisor ya registra entradas,
+salidas e ingresos por lote solo en su sucursal (commit «Supervisor:
+entradas, salidas e ingreso por lote solo en su sucursal»).
+
 **Sobre los números de commit:** son los de `git log main..HEAD`. El de
 `npm audit fix` apareció primero en la terminal como `762eee7`; se le
 agregó la nota de `ESTADO_DEL_PROYECTO.md` con `--amend` antes de seguir
@@ -267,7 +271,6 @@ y quedó como `58fe5e9`. `762eee7` ya no está en la rama.
 
 **Queda pendiente:**
 - **Lo que tocó la tanda solo en parte:**
-  - N° 4: el Supervisor todavía registra entradas y salidas en otra sucursal (el README lo permite);
   - N° 41: en el login, un 500 todavía dice «No se pudo conectar».
 - **Fuera de la Tanda 1:**
   - del N° 15 al 22;

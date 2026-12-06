@@ -7,8 +7,16 @@ export function puedeAjustarStock(rol: Rol): boolean {
   return rol === Rol.ADMINISTRADOR || rol === Rol.SUPERVISOR
 }
 
-// El Supervisor ajusta solo el stock de su sucursal; el Administrador, el
-// de cualquiera (null = elige la sucursal).
+// Espejo de ROLES_CON_SUCURSAL_FIJA del backend: el Empleado y el
+// Supervisor registran entradas, salidas, ajustes e ingresos por lote solo
+// en su sucursal; el Administrador, en cualquiera (null = elige la
+// sucursal). El backend igual responde 403.
+export function sucursalFijaDeMovimiento(rol: Rol, sucursalId: number | null): number | null {
+  return rol === Rol.EMPLEADO || rol === Rol.SUPERVISOR ? sucursalId : null
+}
+
+// Los ajustes solo los hacen Administrador y Supervisor, con la misma regla
+// de sucursal.
 export function sucursalFijaDeAjuste(rol: Rol, sucursalId: number | null): number | null {
-  return rol === Rol.SUPERVISOR ? sucursalId : null
+  return sucursalFijaDeMovimiento(rol, sucursalId)
 }

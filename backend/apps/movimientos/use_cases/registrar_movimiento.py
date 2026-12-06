@@ -13,7 +13,10 @@ Reglas:
     en negativo;
   - los ajustes son solo para Administrador/Supervisor y llevan motivo; el
     Supervisor ajusta solo en su sucursal;
-  - un Empleado solo registra movimientos en su propia sucursal;
+  - el Empleado y el Supervisor solo registran entradas, salidas, ajustes
+    e ingresos por lote en su propia sucursal; el Administrador, en
+    cualquiera. (Al completar una transferencia el stock se mueve en las
+    dos sucursales: ahí la regla es la de transferencias.)
   - la sucursal debe existir y estar activa;
   - un ingreso por lote (HU10) registra varias entradas de una sucursal
     juntas: o se guardan todas, o ninguna.
@@ -45,6 +48,15 @@ from ..domain.exceptions import (
 from ..domain.repositories import MovimientoRepository
 from ..domain.stock import resta_stock, stock_desde_totales
 from ..domain.value_objects import TipoMovimiento, TipoUnidad
+
+
+# Tienen sucursal fija: solo operan el stock de la suya.
+ROLES_CON_SUCURSAL_FIJA = frozenset({Rol.EMPLEADO, Rol.SUPERVISOR})
+
+
+def _exigir_su_sucursal(actor: Actor, sucursal_id: int) -> None:
+    if Rol(actor.rol) in ROLES_CON_SUCURSAL_FIJA and actor.sucursal_id != sucursal_id:
+        raise SucursalNoPermitidaError(sucursal_id)
 
 
 @dataclass(frozen=True)
@@ -80,10 +92,12 @@ def _registrar(
     cantidad: int,
     motivo: str = "",
     unidades_fijas: Optional[int] = None,
+    es_transferencia: bool = False,
 ) -> Movimiento:
     """unidades_fijas: equivalente en unidades ya calculado antes (ej. al
     solicitar una transferencia); si viene, no se recalcula con el tamaño
-    de caja actual de la herramienta."""
+    de caja actual de la herramienta. es_transferencia: los permisos de
+    sucursal ya los revisó el caso de uso de transferencias."""
     if cantidad < 1:
         raise ValueError("La cantidad debe ser al menos 1.")
 
@@ -95,8 +109,8 @@ def _registrar(
     if sucursal is None or not sucursal.activa:
         raise SucursalInvalidaError(sucursal_id)
 
-    if Rol(actor.rol) == Rol.EMPLEADO and actor.sucursal_id != sucursal_id:
-        raise SucursalNoPermitidaError(sucursal_id)
+    if not es_transferencia:
+        _exigir_su_sucursal(actor, sucursal_id)
 
     tipo_unidad = TipoUnidad(tipo_unidad)
     if unidades_fijas is not None:
@@ -162,10 +176,10 @@ def registrar_movimientos_de_transferencia(
     transacción: o se registran los dos, o ninguno."""
     salida = _registrar(TipoMovimiento.TRANSFERENCIA_SALIDA, movimientos, herramientas, sucursales,
                         actor, herramienta_id, sucursal_origen_id, tipo_unidad, cantidad,
-                        referencia, unidades_fijas=cantidad_unidades)
+                        referencia, unidades_fijas=cantidad_unidades, es_transferencia=True)
     entrada = _registrar(TipoMovimiento.TRANSFERENCIA_ENTRADA, movimientos, herramientas, sucursales,
                          actor, herramienta_id, sucursal_destino_id, tipo_unidad, cantidad,
-                         referencia, unidades_fijas=cantidad_unidades)
+                         referencia, unidades_fijas=cantidad_unidades, es_transferencia=True)
     return salida, entrada
 
 
@@ -195,8 +209,7 @@ def registrar_lote_de_entradas(
     sucursal = sucursales.obtener_por_id(sucursal_id)
     if sucursal is None or not sucursal.activa:
         raise SucursalInvalidaError(sucursal_id)
-    if Rol(actor.rol) == Rol.EMPLEADO and actor.sucursal_id != sucursal_id:
-        raise SucursalNoPermitidaError(sucursal_id)
+    _exigir_su_sucursal(actor, sucursal_id)
 
     errores: list[dict[str, str]] = []
     primera_fila: dict[int, int] = {}
@@ -262,8 +275,7 @@ def registrar_ajuste(
         raise AjusteNoPermitidoError()
     # Corregir el stock de otra sucursal le toca a su Supervisor o al
     # Administrador (igual que las promociones y el cierre diario).
-    if Rol(actor.rol) == Rol.SUPERVISOR and actor.sucursal_id != sucursal_id:
-        raise SucursalNoPermitidaError(sucursal_id)
+    _exigir_su_sucursal(actor, sucursal_id)
     motivo = (motivo or "").strip()
     if not motivo:
         raise MotivoObligatorioError()

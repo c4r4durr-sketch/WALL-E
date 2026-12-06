@@ -568,3 +568,36 @@ class IngresoPorLoteTests(_ApiBase):
         self._lote([self._linea(self.herramienta, 1), self._linea(self.amoladora, 1)])
         altas = HistorialModificacion.objects.filter(tabla_afectada="movimientos.Movimiento", accion="INSERT")
         self.assertEqual(altas.count(), 2)
+
+
+class SupervisorSoloEnSuSucursalTests(_ApiBase):
+    """N° 4 de la auditoría: el Supervisor registra entradas, salidas e
+    ingresos por lote solo en su sucursal, igual que el Empleado. El
+    Administrador, en cualquiera."""
+
+    def setUp(self):
+        super().setUp()
+        self._registrar(cantidad=50, sucursal=self.norte.id)  # stock en Norte (admin)
+        self.client.force_authenticate(self.supervisor)  # Supervisor de Central
+
+    def _lote(self, sucursal):
+        return self.client.post(f"{URL}lote/", {"sucursal": sucursal, "lineas": [
+            {"herramienta": self.herramienta.id, "tipo_unidad": "UNIDAD", "cantidad": 1}]}, format="json")
+
+    def test_en_otra_sucursal_es_403(self):
+        for tipo in ("ENTRADA", "SALIDA"):
+            respuesta = self._registrar(tipo=tipo, cantidad=1, sucursal=self.norte.id)
+            self.assertEqual(respuesta.status_code, 403, tipo)
+            self.assertIn("tu sucursal", respuesta.json()["detail"])
+        self.assertEqual(self._lote(self.norte.id).status_code, 403)
+        self.assertEqual(MovimientoModel.objects.filter(sucursal=self.norte).count(), 1)
+
+    def test_en_su_sucursal_puede(self):
+        self.assertEqual(self._registrar(cantidad=5, sucursal=self.central.id).status_code, 201)
+        self.assertEqual(self._registrar(tipo="SALIDA", cantidad=1, sucursal=self.central.id).status_code, 201)
+        self.assertEqual(self._lote(self.central.id).status_code, 201)
+
+    def test_el_administrador_sigue_en_cualquiera(self):
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self._registrar(tipo="SALIDA", cantidad=1, sucursal=self.norte.id).status_code, 201)
+        self.assertEqual(self._lote(self.norte.id).status_code, 201)

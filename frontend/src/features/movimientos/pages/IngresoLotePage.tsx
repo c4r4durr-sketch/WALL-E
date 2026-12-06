@@ -23,17 +23,17 @@ import {
 import { getSession } from '../../auth/session'
 import { useHerramientas } from '../../catalogo/hooks/useHerramientas'
 import { useSucursales } from '../../usuarios/hooks/useSucursales'
-import { Rol } from '../../../shared/types/roles'
 import { mensajeDeError } from '../../../shared/api/errores'
 import { CANTIDAD, LOTE, propsEntero, reglas } from '../../../shared/validacion'
 import type { TipoUnidad } from '../api/movimientosApi'
 import { useRegistrarLote } from '../hooks/useMovimientos'
+import { sucursalFijaDeMovimiento } from '../permisos'
 
 // Ingreso de mercadería por lote (HU10): todo lo que llegó en un pedido,
 // en varias filas, se registra de una vez. El backend guarda todas las
 // entradas en una sola transacción: si una fila tiene error, no se guarda
 // ninguna y el error aparece en su fila. Mismos permisos que una entrada:
-// el Empleado, solo en su sucursal.
+// el Empleado y el Supervisor, solo en su sucursal.
 
 interface Fila {
   id: number
@@ -85,7 +85,7 @@ export function IngresoLotePage() {
   const session = getSession()
   const { data: herramientas, isLoading } = useHerramientas()
   const { data: sucursales } = useSucursales()
-  const sucursalFija = session?.rol === Rol.EMPLEADO ? session.sucursal_id : null
+  const sucursalFija = session ? sucursalFijaDeMovimiento(session.rol, session.sucursal_id) : null
 
   const [sucursal, setSucursal] = useState(sucursalFija ? String(sucursalFija) : '')
   const [referencia, setReferencia] = useState('')

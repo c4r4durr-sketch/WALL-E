@@ -37,6 +37,7 @@ from apps.movimientos.domain.exceptions import (
 from apps.movimientos.domain.repositories import MovimientoRepository
 from apps.movimientos.domain.value_objects import TipoUnidad
 from apps.movimientos.use_cases.registrar_movimiento import (
+    ROLES_CON_SUCURSAL_FIJA,
     registrar_movimientos_de_transferencia,
     stock_disponible,
 )
@@ -57,8 +58,8 @@ from ..domain.repositories import TransferenciaRepository
 from ..domain.value_objects import EstadoTransferencia
 
 ROLES_QUE_RESUELVEN = frozenset({Rol.ADMINISTRADOR, Rol.SUPERVISOR})
-# Tienen sucursal fija: solo piden que salga mercadería de la suya.
-ROLES_CON_SUCURSAL_FIJA = frozenset({Rol.EMPLEADO, Rol.SUPERVISOR})
+# ROLES_CON_SUCURSAL_FIJA (de movimientos): solo piden que salga
+# mercadería de su sucursal.
 
 
 def solicitar_transferencia(
