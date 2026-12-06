@@ -218,12 +218,15 @@ o `,`, UTF-8 o cp1252, coma decimal). Plantillas:
 ```bash
 # Backend (desde backend/)
 ./venv/Scripts/python.exe manage.py migrate
+# Base nueva: sucursales y primer Administrador (pide la contraseña)
+./venv/Scripts/python.exe manage.py inicializar --sucursal "Central" --sucursal "Norte" --admin admin --nombres "Ana" --apellidos "Pérez"
 ./venv/Scripts/python.exe manage.py runserver          # :8000, Swagger en /api/docs/
 # Frontend (desde frontend/)
 npm run dev                                            # :5173, proxy /api -> :8000
 ```
 Rama `auditoria-tribunal`: correr `migrate` (suma las tablas de
-`token_blacklist`, la lista negra de SimpleJWT) y poner en `backend/.env`
+`token_blacklist`, la lista negra de SimpleJWT, y las restricciones CHECK
+de movimientos 0009 y transferencias 0006) y poner en `backend/.env`
 una `DJANGO_SECRET_KEY` nueva: con el texto de ejemplo `cambia-esto` el
 backend no arranca.
 

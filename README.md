@@ -62,16 +62,21 @@ Después:
 
 ```powershell
 python manage.py migrate
-python manage.py createsuperuser      # la primera cuenta, para entrar a /admin/
+python manage.py inicializar --sucursal "Central" --sucursal "Norte" --admin admin --nombres "Ana" --apellidos "Pérez"
 ```
 
-`createsuperuser` deja la cuenta con el rol Empleado. Con el servidor
-levantado (paso 5), entrar a `http://localhost:8000/admin/`:
-
-1. Usuarios → la cuenta recién creada → Rol: **Administrador** → Guardar.
-2. Sucursales → Agregar, una por sucursal.
+`inicializar` crea las sucursales (si ya existen, las salta) y la primera
+cuenta con el rol **Administrador**, sin pasar por `/admin/`. Pide la
+contraseña dos veces por teclado; tiene que cumplir la **política de
+contraseñas** del sistema: 8 caracteres o más, con mayúscula, minúscula,
+número y símbolo, que no sea una contraseña común ni parecida al usuario
+(por ejemplo `Walle-Inicio-2026!`). Si algo no cumple, no crea nada y dice
+qué corregir.
 
 Desde ahí, las demás cuentas se crean en la pantalla Cuentas del sistema.
+`/admin/` de Django es opcional (para revisar datos): si se quiere usar,
+`python manage.py createsuperuser` crea una cuenta para eso (tiene permisos
+totales en `/admin/`: no darla a Supervisores ni Empleados).
 
 ### 3. Datos de demo (opcional)
 
@@ -86,6 +91,8 @@ Remove-Item Env:DEMO_PASSWORD
 - `--usuarios` crea, si no existen, un Supervisor y un Empleado por
   sucursal activa (`supervisor_central`, `empleado_central`, …) con la
   contraseña de `DEMO_PASSWORD`. Sin esa variable, el comando se detiene.
+  `DEMO_PASSWORD` tiene que cumplir la misma política de contraseñas (ver
+  el paso 2); si no, no crea las cuentas y dice por qué.
   Nunca modifica cuentas que ya existen.
 - Sin opciones, carga 4 proveedores, 20 herramientas con foto y 12 meses
   de movimientos, solo si todavía no hay herramientas.
