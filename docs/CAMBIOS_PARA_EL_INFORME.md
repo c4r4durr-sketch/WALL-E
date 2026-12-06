@@ -84,10 +84,11 @@
      las que ya lo tenían lo conservan;
    - cada herramienta tiene **un** proveedor (opcional), no varios.
 
-9. **HU15 está completa.** Cumple sus tres criterios (S y H por
-   herramienta, no negativos, "datos faltantes" si no están). El "falta un
-   registro detallado de gastos (flete, aduana)" del backlog no es un
-   criterio. Marcarla como Hecha, o agregar un CA4 si se quiere el desglose.
+9. **HU15 está completa** (decidido el 05/12/2026, ya marcada como Hecha
+   en el backlog). Cumple sus tres criterios (S y H por herramienta, no
+   negativos, "datos faltantes" si no están). El desglose de gastos de
+   importación (flete, aduana) **queda fuera del alcance**: no es un
+   criterio de la historia. Si se quisiera, sería una historia nueva.
 
 10. **Cuentas de usuario (HU3/HU4/HU5, tabla 8).** Comportamiento a
     documentar:

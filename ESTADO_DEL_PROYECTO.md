@@ -33,12 +33,12 @@ Beymar = frontend. Repo: `github.com/c4r4durr-sketch/WALL-E`, rama `main`.
 
 ## Estado de las historias (verificado en el código, 03/12/2026)
 
-**25 hechas y 2 parciales** (de 27).
+**26 hechas y 1 parcial** (de 27).
 
 | Estado | Historias |
 |---|---|
-| ✅ Hechas | HU1–HU14, HU16–HU24, HU26, HU27 |
-| 🟡 Parcial | **HU15**: costo de pedido (S) y de almacenamiento (H) por herramienta, pero no hay un registro de gastos de importación (flete, aduana). **HU25**: Excel en Cierre diario, Antigüedad, ABC y Reportes; falta en Productos para pedir, Reposición e Historial |
+| ✅ Hechas | HU1–HU24, HU26, HU27 |
+| 🟡 Parcial | **HU25**: Excel en Cierre diario, Antigüedad, ABC y Reportes; falta en Productos para pedir, Reposición e Historial |
 
 ## Entorno real de esta máquina (verificado 22/09/2026)
 - **PostgreSQL 18.6 nativo** (servicio de Windows `postgresql-x64-18`) en
@@ -152,6 +152,8 @@ set-cookie-parser 2.7.2 → 2.7.3; ninguna versión mayor).
   Administrador lo cambia; historial propio en `historial_costos` (la
   auditoría genérica sigue registrando todo, pero es oculta).
 - Movimientos inmutables; los errores se corrigen con ajustes.
+- HU15: S y H por herramienta cumplen la historia; el desglose de gastos de
+  importación (flete, aduana) queda fuera del alcance (05/12/2026).
 - Cada movimiento guarda `cantidad_unidades` al registrarse (cambiar el
   tamaño de caja no altera el stock histórico).
 - Los ajustes y las transferencias no cuentan como demanda para EOQ/ABC.
