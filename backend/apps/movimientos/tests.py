@@ -664,3 +664,21 @@ class PaginacionMovimientosTests(_ApiBase):
         self.assertEqual(self.client.get(URL, {"sucursal": self.norte.id}).json()["total"], 1)
         self.client.force_authenticate(self.empleado)
         self.assertEqual(self.client.get(URL).json()["total"], 7)
+
+
+class RestriccionesDeLaBaseTests(_ApiBase):
+    """N° 31: aunque se salte la aplicación (SQL u ORM directo), la base
+    rechaza cantidades en 0 o negativas."""
+
+    def _crear(self, **cambios):
+        from django.db import IntegrityError, transaction
+        datos = dict(herramienta=self.herramienta, sucursal=self.central, usuario=self.admin,
+                     tipo_movimiento="ENTRADA", tipo_unidad="UNIDAD", cantidad=1, cantidad_unidades=1)
+        datos.update(cambios)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            MovimientoModel.objects.create(**datos)
+
+    def test_cantidad_y_unidades_mayores_que_cero(self):
+        self._crear(cantidad=0)
+        self._crear(cantidad_unidades=0)
+        self.assertEqual(MovimientoModel.objects.count(), 0)

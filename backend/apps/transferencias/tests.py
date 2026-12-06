@@ -260,3 +260,27 @@ class TransferenciaCantidadMaximaTests(APITestCase):
             self.assertEqual(respuesta.status_code, 400, (cantidad, unidad))
             self.assertIn("cantidad", respuesta.json())
         self.assertEqual(Transferencia.objects.count(), 0)
+
+
+class RestriccionesDeLaBaseTests(APITestCase):
+    """N° 31: la base rechaza cantidades en 0 y origen igual a destino."""
+
+    def setUp(self):
+        self.central = Sucursal.objects.create(nombre="Central")
+        self.norte = Sucursal.objects.create(nombre="Norte")
+        self.h = Herramienta.objects.create(codigo="T-1", nombre="Taladro")
+        self.admin = Usuario.objects.create_user("admin_r", password="x", rol="ADMINISTRADOR")
+
+    def _crear(self, **cambios):
+        from django.db import IntegrityError, transaction
+        datos = dict(herramienta=self.h, sucursal_origen=self.central, sucursal_destino=self.norte,
+                     usuario=self.admin, cantidad=1, tipo_unidad="UNIDAD", cantidad_unidades=1)
+        datos.update(cambios)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Transferencia.objects.create(**datos)
+
+    def test_reglas_en_la_base(self):
+        self._crear(cantidad=0)
+        self._crear(cantidad_unidades=0)
+        self._crear(sucursal_destino=self.central)
+        self.assertEqual(Transferencia.objects.count(), 0)

@@ -55,6 +55,14 @@ class Movimiento(models.Model):
         ordering = ["-creado_en"]
         # Historial y cierre diario (HU14) filtran por sucursal y fecha.
         indexes = [models.Index(fields=["sucursal", "creado_en"], name="movimiento_sucursal_fecha_idx")]
+        # N° 31: las reglas básicas también en la base, por si alguien
+        # inserta por SQL o desde otro programa (la app ya las valida).
+        constraints = [
+            models.CheckConstraint(condition=models.Q(cantidad__gt=0), name="movimiento_cantidad_positiva"),
+            models.CheckConstraint(
+                condition=models.Q(cantidad_unidades__gt=0), name="movimiento_cantidad_unidades_positiva"
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"{self.tipo_movimiento} {self.cantidad} {self.tipo_unidad} - {self.herramienta_id}"

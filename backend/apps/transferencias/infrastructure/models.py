@@ -88,6 +88,17 @@ class Transferencia(models.Model):
         verbose_name = "Transferencia"
         verbose_name_plural = "Transferencias"
         ordering = ["-creado_en"]
+        # N° 31: las reglas básicas también en la base (la app ya las valida).
+        constraints = [
+            models.CheckConstraint(condition=models.Q(cantidad__gt=0), name="transferencia_cantidad_positiva"),
+            models.CheckConstraint(
+                condition=models.Q(cantidad_unidades__gt=0), name="transferencia_cantidad_unidades_positiva"
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(sucursal_origen=models.F("sucursal_destino")),
+                name="transferencia_origen_distinto_de_destino",
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"{self.herramienta_id}: {self.sucursal_origen_id} -> {self.sucursal_destino_id}"
