@@ -37,3 +37,5 @@ media/
 
 # Respaldos locales de la base (dumpdata) y de las fotos
 backend/respaldos/
+# Respaldos de exportar_datos donde sea que se guarden
+*.zip

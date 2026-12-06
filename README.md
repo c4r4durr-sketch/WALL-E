@@ -90,8 +90,8 @@ Remove-Item Env:DEMO_PASSWORD
 - Sin opciones, carga 4 proveedores, 20 herramientas con foto y 12 meses
   de movimientos, solo si todavía no hay herramientas.
 - `--reiniciar` reemplaza el inventario (no toca usuarios, sucursales ni
-  auditoría). Respaldar antes con
-  `python manage.py dumpdata > respaldos\eoq_db.json`.
+  auditoría). Respaldar antes con `python manage.py exportar_datos` (ver
+  [Respaldo y traspaso de datos](#respaldo-y-traspaso-de-datos)).
 
 ### 4. Frontend
 
@@ -125,6 +125,66 @@ Vite redirige `/api` al backend, así que se entra solo por
 
 Después de cada `git pull`: `python manage.py migrate` y, si cambiaron,
 `pip install -r requirements.txt` y `npm install`.
+
+## Respaldo y traspaso de datos
+
+Dos comandos para guardar **todo** el sistema en un `.zip` y restaurarlo,
+en la misma máquina o en otra (por ejemplo, de PostgreSQL 18 a 16): los
+datos van en JSON, no en un volcado de PostgreSQL, así que no depende de
+la versión del motor. Lo único que tiene que coincidir son las migraciones.
+
+**Qué entra en el .zip:** cuentas de usuario (con su contraseña cifrada),
+sucursales, catálogo, historial de costos, promociones, proveedores,
+movimientos, transferencias, auditoría, los grupos de Django y las fotos
+de `backend/media/productos/`. **No entran:** contenttypes y permisos (los
+crea `migrate`), sesiones, la lista negra de tokens ni el registro del
+`/admin/`. Los `.zip` no se suben a git (`backend/respaldos/` y `*.zip`
+están en `.gitignore`).
+
+### Exportar
+
+Desde `backend\`, con el venv activo:
+
+```powershell
+python manage.py exportar_datos                          # a backend\respaldos\walle-datos-<fecha>.zip
+python manage.py exportar_datos C:\respaldos\walle.zip   # o a un archivo que elijas
+```
+
+Muestra cuántas filas y fotos guardó. No modifica nada.
+
+### Importar (reemplaza todo)
+
+**Borra todos los datos actuales** de la base y los reemplaza por los del
+`.zip`. Paso a paso, en la máquina de destino:
+
+1. Instalar el proyecto como en [Instalación en Windows](#instalación-en-windows)
+   (base vacía, `.env` y `pip install`).
+2. Dejar el esquema al día: `python manage.py migrate`. No hace falta
+   `createsuperuser`: las cuentas vienen en el respaldo.
+3. Importar:
+
+   ```powershell
+   python manage.py importar_datos C:\respaldos\walle.zip
+   ```
+
+   El comando:
+   - revisa que el `.zip` sea un respaldo de `exportar_datos` y que sus
+     migraciones coincidan con las de la base. Si no coinciden, se detiene
+     sin borrar nada y dice qué falta (por lo general, correr `migrate` o
+     actualizar el código);
+   - muestra cuántas filas se van a borrar y cuántas se van a cargar, y
+     pide escribir `SI`. Cualquier otra respuesta cancela;
+   - guarda los datos que había en
+     `backend\respaldos\antes-de-importar-<fecha>.zip` (se puede omitir
+     con `--sin-respaldo`);
+   - borra todo (`flush`) y carga el respaldo (`loaddata`) en una sola
+     transacción: si algo falla, la base queda como estaba;
+   - copia las fotos a `backend\media\productos\` y reinicia las
+     secuencias de los ids, para que lo nuevo siga al id más alto.
+4. Entrar con las cuentas y contraseñas del respaldo.
+
+Para scripts, `--noinput` omite la confirmación. Las fotos que ya había
+en `media\productos\` no se borran.
 
 ## Pruebas y verificaciones
 

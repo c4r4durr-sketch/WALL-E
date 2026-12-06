@@ -125,7 +125,7 @@ transferencias, con 4 alertas de reorden, herramientas estancadas, clases A,
 B y C y una promoción vigente. Sin `--reiniciar` no hace nada si ya hay
 herramientas. `--usuarios` crea antes un Supervisor y un Empleado por
 sucursal (`supervisor_central`, `empleado_central`…) si no existen, con la
-contraseña de la variable `DEMO_PASSWORD`. Respaldar antes con `dumpdata` en `backend/respaldos/`
+contraseña de la variable `DEMO_PASSWORD`. Respaldar antes con `python manage.py exportar_datos` (va a `backend/respaldos/`)
 (ignorada por git).
 Frontend: `npx tsc -b`, `npx vite build` y `npx oxlint src` sin errores ni
 avisos. Cada página se carga por ruta (`React.lazy` en `app/router.tsx`,
@@ -190,6 +190,18 @@ set-cookie-parser 2.7.2 → 2.7.3; ninguna versión mayor).
 - Estancamiento: más de 40 días sin una SALIDA real (los ajustes no son
   ventas); si nunca se vendió, se cuenta desde su primer movimiento en esa
   sucursal (el SQL original la marcaba estancada desde el primer día).
+
+## Respaldo y traspaso de datos
+`python manage.py exportar_datos [archivo.zip]`: todos los datos (JSON de
+dumpdata, con claves naturales para grupos y permisos) y las fotos de
+`media/productos/` en un .zip, con un manifiesto de migraciones y filas.
+`python manage.py importar_datos <archivo.zip>`: revisa que coincidan las
+migraciones, avisa y pide `SI`, respalda lo actual en
+`backend/respaldos/antes-de-importar-*.zip`, y en una transacción hace
+flush + loaddata y reinicia las secuencias; copia las fotos. Sirve entre
+versiones de PostgreSQL (18 → 16) porque no es un volcado del motor.
+Código: `catalogo/management/commands/` (`_respaldo.py`). Paso a paso en el
+README.
 
 ## Cómo levantar el proyecto
 ```bash
