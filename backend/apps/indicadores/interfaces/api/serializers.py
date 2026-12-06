@@ -81,7 +81,7 @@ class PanelAuditoriaSerializer(serializers.Serializer):
     estancadas = HerramientaEstancadaSerializer(many=True)
 
 
-# --- ReposiciÃ³n por sucursal ---
+# --- Reposición por sucursal ---
 
 
 class ReposicionSucursalSerializer(serializers.Serializer):

@@ -107,10 +107,10 @@ export async function obtenerPanel(): Promise<PanelAuditoria> {
   return data
 }
 
-// --- ReposiciÃ³n por sucursal ---
+// --- Reposición por sucursal ---
 //   GET /api/indicadores/eoq/<herramienta_id>/sucursales/
 //   GET /api/indicadores/productos-para-pedir/?sucursal=<id>
-// S, H y tiempo de entrega son los del catÃ¡logo; cambian la demanda (lo
+// S, H y tiempo de entrega son los del catálogo; cambian la demanda (lo
 // vendido en esa sucursal) y el stock.
 
 export interface ReposicionSucursal {

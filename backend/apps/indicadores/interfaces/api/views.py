@@ -113,7 +113,7 @@ class EOQPorSucursalView(APIView):
     """GET /api/indicadores/eoq/<herramienta_id>/sucursales/
     EOQ y ROP generales de la herramienta y los de cada sucursal activa (con
     lo vendido y el stock de esa sucursal; S, H y tiempo de entrega del
-    catÃ¡logo). Todos los roles."""
+    catálogo). Todos los roles."""
 
     permission_classes = [IsAuthenticated]
 
@@ -132,7 +132,7 @@ class EOQPorSucursalView(APIView):
 class ProductosParaPedirView(APIView):
     """GET /api/indicadores/productos-para-pedir/?sucursal=<id>
     Dashboard "Productos para pedir": herramientas cuyo stock en una
-    sucursal estÃ¡ en o bajo el ROP de esa sucursal, con el pedido sugerido
+    sucursal está en o bajo el ROP de esa sucursal, con el pedido sugerido
     (EOQ de la sucursal en cajas). Sin sucursal, todas las activas. Todos
     los roles, como el panel."""
 
