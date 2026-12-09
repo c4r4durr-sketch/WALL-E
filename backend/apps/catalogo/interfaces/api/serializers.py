@@ -66,6 +66,8 @@ class HerramientaSerializer(serializers.Serializer):
         source="proveedor_id", min_value=1, required=False, allow_null=True, default=None
     )
     proveedor_nombre = serializers.CharField(read_only=True, allow_null=True)
+    # Solo lectura: se cambia con /desactivar/ y /activar/ (Administrador).
+    activa = serializers.BooleanField(read_only=True)
     creado_en = serializers.DateTimeField(read_only=True)
     actualizado_en = serializers.DateTimeField(read_only=True)
     # Foto: se recibe como archivo (multipart) y se devuelve como URL
@@ -93,6 +95,12 @@ class HerramientaAltaSerializer(HerramientaSerializer):
             "invalid": "La foto del producto es obligatoria.",
         },
     )
+
+
+class FiltroHerramientasSerializer(serializers.Serializer):
+    """?activas=true: solo las activas (para elegir con qué operar)."""
+
+    activas = serializers.BooleanField(required=False, default=False)
 
 
 class CambioCostoSerializer(serializers.Serializer):

@@ -17,6 +17,9 @@ Reglas:
     e ingresos por lote en su propia sucursal; el Administrador, en
     cualquiera. (Al completar una transferencia el stock se mueve en las
     dos sucursales: ahí la regla es la de transferencias.)
+  - no se registran movimientos de una herramienta inactiva (salvo los de
+    una transferencia solicitada cuando estaba activa, para poder
+    completarla);
   - la sucursal debe existir y estar activa;
   - un ingreso por lote (HU10) registra varias entradas de una sucursal
     juntas: o se guardan todas, o ninguna.
@@ -37,6 +40,7 @@ from ..domain.entities import LineaLote, Movimiento
 from ..domain.exceptions import (
     AjusteNoPermitidoError,
     CantidadExcesivaError,
+    HerramientaInactivaError,
     HerramientaInexistenteError,
     LoteDemasiadoGrandeError,
     LoteInvalidoError,
@@ -94,17 +98,22 @@ def _registrar(
     motivo: str = "",
     unidades_fijas: Optional[int] = None,
     es_transferencia: bool = False,
+    exigir_activa: bool = True,
 ) -> Movimiento:
     """unidades_fijas: equivalente en unidades ya calculado antes (ej. al
     solicitar una transferencia); si viene, no se recalcula con el tamaño
     de caja actual de la herramienta. es_transferencia: los permisos de
-    sucursal ya los revisó el caso de uso de transferencias."""
+    sucursal ya los revisó el caso de uso de transferencias.
+    exigir_activa=False solo para completar una transferencia ya
+    solicitada."""
     if cantidad < 1:
         raise ValueError("La cantidad debe ser al menos 1.")
 
     herramienta = herramientas.obtener_por_id(herramienta_id)
     if herramienta is None:
         raise HerramientaInexistenteError(herramienta_id)
+    if exigir_activa and not herramienta.activa:
+        raise HerramientaInactivaError(herramienta_id)
 
     sucursal = sucursales.obtener_por_id(sucursal_id)
     if sucursal is None or not sucursal.activa:
@@ -174,13 +183,17 @@ def registrar_movimientos_de_transferencia(
     """Mueve stock entre sucursales (HU12): una TRANSFERENCIA_SALIDA en
     origen (misma validación de stock y mismo bloqueo que una salida) y una
     TRANSFERENCIA_ENTRADA en destino. Quien llama debe envolverlo en UNA
-    transacción: o se registran los dos, o ninguno."""
+    transacción: o se registran los dos, o ninguno. Funciona aunque la
+    herramienta se haya desactivado después de solicitar la transferencia
+    (una solicitud nueva ya la rechaza solicitar_transferencia)."""
     salida = _registrar(TipoMovimiento.TRANSFERENCIA_SALIDA, movimientos, herramientas, sucursales,
                         actor, herramienta_id, sucursal_origen_id, tipo_unidad, cantidad,
-                        referencia, unidades_fijas=cantidad_unidades, es_transferencia=True)
+                        referencia, unidades_fijas=cantidad_unidades, es_transferencia=True,
+                        exigir_activa=False)
     entrada = _registrar(TipoMovimiento.TRANSFERENCIA_ENTRADA, movimientos, herramientas, sucursales,
                          actor, herramienta_id, sucursal_destino_id, tipo_unidad, cantidad,
-                         referencia, unidades_fijas=cantidad_unidades, es_transferencia=True)
+                         referencia, unidades_fijas=cantidad_unidades, es_transferencia=True,
+                        exigir_activa=False)
     return salida, entrada
 
 
@@ -219,6 +232,8 @@ def registrar_lote_de_entradas(
         herramienta = herramientas.obtener_por_id(linea.herramienta_id)
         if herramienta is None:
             error["herramienta"] = "No existe esa herramienta."
+        elif not herramienta.activa:
+            error["herramienta"] = "Esta herramienta está inactiva: no se le registran movimientos."
         elif linea.herramienta_id in primera_fila:
             # Repetida: seguro es un error de tipeo; que la sume quien carga.
             error["herramienta"] = (

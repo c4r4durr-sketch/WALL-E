@@ -14,8 +14,8 @@ class CodigoDuplicadoError(Exception):
 
 
 class HerramientaEnUsoError(Exception):
-    """No se puede eliminar: tiene movimientos, transferencias o historial
-    de costos (borrarla dejaría el historial inconsistente)."""
+    """No se puede eliminar: tiene movimientos o transferencias (borrarla
+    dejaría el historial inconsistente). Se desactiva en su lugar."""
 
 
 class DatosHerramientaInvalidosError(Exception):
@@ -29,3 +29,7 @@ class DatosHerramientaInvalidosError(Exception):
 
 class CambioDeCostoNoPermitidoError(Exception):
     """HU7: solo el Administrador puede cargar o cambiar el costo unitario."""
+
+
+class CambioDeEstadoNoPermitidoError(Exception):
+    """Solo el Administrador puede desactivar o reactivar una herramienta."""

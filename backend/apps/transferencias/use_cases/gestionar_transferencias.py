@@ -8,8 +8,8 @@ se reimplementan acá: se reutilizan los use cases de movimientos.
 
 Flujo:
   1. SOLICITAR (cualquier rol; Empleado y Supervisor solo desde su
-     sucursal, el Administrador desde cualquiera): queda
-     PENDIENTE. Se valida que haya stock en origen en ese momento, pero el
+     sucursal, el Administrador desde cualquiera; no de una herramienta
+     inactiva): queda PENDIENTE. Se valida que haya stock en origen en ese momento, pero el
      stock todavía no se mueve.
   2. COMPLETAR (Administrador/Supervisor; un Supervisor nunca completa
      una transferencia que pidió él mismo): se registran en una sola
@@ -30,6 +30,7 @@ from apps.comun.reglas import UNIDADES_MAXIMAS_POR_OPERACION
 from apps.indicadores.domain.formulas import cajas_a_unidades
 from apps.movimientos.domain.exceptions import (
     CantidadExcesivaError,
+    HerramientaInactivaError,
     HerramientaInexistenteError,
     StockInsuficienteError,
     SucursalInvalidaError,
@@ -83,6 +84,8 @@ def solicitar_transferencia(
     herramienta = herramientas.obtener_por_id(herramienta_id)
     if herramienta is None:
         raise HerramientaInexistenteError(herramienta_id)
+    if not herramienta.activa:
+        raise HerramientaInactivaError(herramienta_id)
     for sucursal_id in (sucursal_origen_id, sucursal_destino_id):
         sucursal = sucursales.obtener_por_id(sucursal_id)
         if sucursal is None or not sucursal.activa:

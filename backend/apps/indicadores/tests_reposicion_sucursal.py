@@ -39,8 +39,8 @@ class _Repo:
         self.datos = datos
         self.vendidas = vendidas or {}
 
-    def listar(self):
-        return self.datos
+    def listar(self, solo_activas=False):
+        return [d for d in self.datos if getattr(d, "activa", True) or not solo_activas]
 
     def obtener_por_id(self, id):
         return next((h for h in self.datos if h.id == id), None)

@@ -93,8 +93,8 @@ class _Repo:
     def __init__(self, datos):
         self.datos = datos
 
-    def listar(self):
-        return self.datos
+    def listar(self, solo_activas=False):
+        return [d for d in self.datos if getattr(d, "activa", True) or not solo_activas]
 
     def resumen_inventario(self):
         return self.datos

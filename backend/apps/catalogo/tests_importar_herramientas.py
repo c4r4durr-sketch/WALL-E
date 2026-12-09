@@ -147,6 +147,8 @@ class ImportarHerramientasTests(MediaTemporal, TestCase):
         self.assertIn("Importadas 2 herramientas", salida)
         self.assertEqual(Herramienta.objects.get(codigo="PIC-ACERO").proveedor.nombre, "Distribuidora El Constructor")
         self.assertEqual(Herramienta.objects.get(codigo="BRO-SET").costo_unitario, Decimal("55.50"))
+        # Nacen activas (baja lógica de herramienta-activa).
+        self.assertTrue(all(Herramienta.objects.values_list("activa", flat=True)))
 
     def test_el_sql_de_la_plantilla_es_valido_para_las_tablas_reales(self):
         Usuario.objects.create_user("admin", password="x", rol="ADMINISTRADOR")
@@ -159,5 +161,6 @@ class ImportarHerramientasTests(MediaTemporal, TestCase):
         pico = Herramienta.objects.get(codigo="PIC-ACERO")
         self.assertEqual((pico.unidades_por_caja, pico.costo_unitario, pico.proveedor.nombre, pico.imagen.name),
                          (4, Decimal("68.00"), "Distribuidora El Constructor", "productos/pic-acero.jpg"))
+        self.assertTrue(pico.activa)
         costo = HistorialCosto.objects.get(herramienta=pico)
         self.assertEqual((costo.costo_anterior, costo.costo_nuevo, costo.usuario.username), (None, Decimal("68.00"), "admin"))

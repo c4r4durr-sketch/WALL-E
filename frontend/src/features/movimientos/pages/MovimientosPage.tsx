@@ -18,6 +18,8 @@ import type { Herramienta } from '../../catalogo/api/catalogoApi'
 // edita ni borra un movimiento: un error se corrige con un ajuste, en una
 // sección aparte visible solo para Administrador/Supervisor. Lo que llega en
 // un pedido se carga junto en "Ingreso por lote" (HU10, /movimientos/lote).
+// Una herramienta inactiva se puede elegir (aparte) solo para ver su stock
+// e historial: no se registran movimientos con ella.
 
 function StockPorSucursal({ herramienta }: { herramienta: Herramienta }) {
   const { data: stock, isLoading } = useStock(herramienta.id)
@@ -54,6 +56,8 @@ export function MovimientosPage() {
   const [herramientaId, setHerramientaId] = useState<number | null>(null)
 
   const herramienta = herramientas?.find((h) => h.id === herramientaId) ?? null
+  const activas = herramientas?.filter((h) => h.activa) ?? []
+  const inactivas = herramientas?.filter((h) => !h.activa) ?? []
   const sucursalFija = session ? sucursalFijaDeMovimiento(session.rol, session.sucursal_id) : null
   const puedeAjustar = session ? puedeAjustarStock(session.rol) : false
   const sucursalAjuste = session ? sucursalFijaDeAjuste(session.rol, session.sucursal_id) : null
@@ -103,9 +107,16 @@ export function MovimientosPage() {
               onChange={(event) => setHerramientaId(event.target.value ? Number(event.target.value) : null)}
             >
               <option value="">Selecciona una herramienta</option>
-              {herramientas?.map((h) => (
+              {activas.map((h) => (
                 <option key={h.id} value={h.id}>{h.codigo} · {h.nombre}</option>
               ))}
+              {inactivas.length > 0 && (
+                <optgroup label="Inactivas (solo historial)">
+                  {inactivas.map((h) => (
+                    <option key={h.id} value={h.id}>{h.codigo} · {h.nombre}</option>
+                  ))}
+                </optgroup>
+              )}
             </Select>
           )}
         </Field>
@@ -131,9 +142,18 @@ export function MovimientosPage() {
       {herramienta && sucursales && (
         <div className="grid grid-cols-[400px_minmax(0,1fr)] items-start gap-5">
           <div className="space-y-5">
-            {/* key: al cambiar de herramienta el formulario arranca limpio */}
-            <MovimientoForm key={herramienta.id} herramienta={herramienta} sucursales={sucursales} sucursalFija={sucursalFija} />
-            {puedeAjustar && <AjusteForm key={`ajuste-${herramienta.id}`} herramienta={herramienta} sucursales={sucursales} sucursalFija={sucursalAjuste} />}
+            {herramienta.activa ? (
+              <>
+                {/* key: al cambiar de herramienta el formulario arranca limpio */}
+                <MovimientoForm key={herramienta.id} herramienta={herramienta} sucursales={sucursales} sucursalFija={sucursalFija} />
+                {puedeAjustar && <AjusteForm key={`ajuste-${herramienta.id}`} herramienta={herramienta} sucursales={sucursales} sucursalFija={sucursalAjuste} />}
+              </>
+            ) : (
+              <Aviso tono="info">
+                Esta herramienta está inactiva: se consulta su stock e historial, pero no se registran movimientos. Un
+                Administrador puede reactivarla desde el catálogo.
+              </Aviso>
+            )}
           </div>
           <div className="space-y-5">
             <StockPorSucursal herramienta={herramienta} />

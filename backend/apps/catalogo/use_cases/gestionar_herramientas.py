@@ -15,8 +15,14 @@ en el modelo:
   - los datos de EOQ/ROP son opcionales; si vienen, la demanda anual y
     los costos de pedido y de almacenamiento son mayores que 0, y los
     días de entrega, enteros mayores o iguales a 0;
-  - no se elimina una herramienta con movimientos (el repositorio lo
-    detecta y lanza HerramientaEnUsoError);
+  - eliminación lógica: solo el Administrador desactiva o reactiva una
+    herramienta. La inactiva conserva su historial y sigue en reportes y
+    auditoría, pero no se opera con ella. El cambio de estado queda en la
+    auditoría (signals, como cualquier UPDATE);
+  - eliminar de verdad solo se puede si no tiene movimientos ni
+    transferencias (el repositorio lo detecta y lanza
+    HerramientaEnUsoError); su historial de costos y su foto se borran con
+    ella;
   - HU7: el costo unitario es mayor que cero; solo el Administrador lo
     carga o lo cambia; una vez cargado no se puede quitar, solo
     reemplazar; y cada cambio queda en el historial de costos con fecha y
@@ -52,16 +58,18 @@ from ..domain.entities import (
 )
 from ..domain.exceptions import (
     CambioDeCostoNoPermitidoError,
+    CambioDeEstadoNoPermitidoError,
     CodigoDuplicadoError,
     DatosHerramientaInvalidosError,
     HerramientaNoEncontradaError,
 )
 from ..domain.repositories import HerramientaRepository, HistorialCostoRepository
 
-# Campos que el usuario puede cargar/editar (id y fechas los pone el sistema).
+# Campos que el usuario puede cargar/editar (id y fechas los pone el
+# sistema; el estado se cambia con cambiar_estado_herramienta).
 CAMPOS_EDITABLES = {
     f.name for f in fields(Herramienta)
-    if f.name not in {"id", "creado_en", "actualizado_en", "proveedor_nombre", "imagen"}
+    if f.name not in {"id", "creado_en", "actualizado_en", "proveedor_nombre", "imagen", "activa"}
 }
 CAMPOS_POSITIVOS = ["demanda_anual", "costo_pedido", "costo_almacenamiento_unitario"]
 NOMBRE_LARGO_MAXIMO = 150
@@ -163,8 +171,8 @@ def _verificar_codigo_unico(repo: HerramientaRepository, herramienta: Herramient
         raise CodigoDuplicadoError(herramienta.codigo)
 
 
-def listar_herramientas(repo: HerramientaRepository) -> list[Herramienta]:
-    return repo.listar()
+def listar_herramientas(repo: HerramientaRepository, solo_activas: bool = False) -> list[Herramienta]:
+    return repo.listar(solo_activas=solo_activas)
 
 
 def obtener_herramienta(repo: HerramientaRepository, herramienta_id: int) -> Herramienta:
@@ -243,6 +251,19 @@ def historial_de_costos(
 ) -> list[CambioCosto]:
     obtener_herramienta(repo, herramienta_id)
     return historial.listar_por_herramienta(herramienta_id)
+
+
+def cambiar_estado_herramienta(
+    repo: HerramientaRepository, herramienta_id: int, activa: bool, *, actor: Actor
+) -> Herramienta:
+    """Desactiva (activa=False) o reactiva una herramienta. Solo el
+    Administrador. Si ya estaba en ese estado no cambia nada."""
+    if Rol(actor.rol) != Rol.ADMINISTRADOR:
+        raise CambioDeEstadoNoPermitidoError()
+    herramienta = obtener_herramienta(repo, herramienta_id)
+    if herramienta.activa == activa:
+        return herramienta
+    return repo.guardar(replace(herramienta, activa=activa))
 
 
 def eliminar_herramienta(repo: HerramientaRepository, herramienta_id: int) -> None:

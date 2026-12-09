@@ -21,6 +21,9 @@ export interface Herramienta {
   // URL absoluta de la foto; null en las herramientas anteriores a que la
   // foto fuera obligatoria.
   imagen: string | null
+  // Eliminación lógica: una inactiva conserva su historial, pero no se
+  // opera con ella. Solo el Administrador la cambia (desactivar/activar).
+  activa: boolean
 }
 
 // HU7: un cambio del costo unitario (historial, solo lectura).
@@ -32,7 +35,7 @@ export interface CambioCosto {
   fecha: string
 }
 
-export type HerramientaPayload = Omit<Herramienta, 'id' | 'proveedor_nombre' | 'imagen'>
+export type HerramientaPayload = Omit<Herramienta, 'id' | 'proveedor_nombre' | 'imagen' | 'activa'>
 
 const URL = '/catalogo/herramientas/'
 
@@ -79,6 +82,15 @@ export async function listarHistorialCostos(id: number): Promise<CambioCosto[]> 
   return data
 }
 
+// Desactivar conserva el historial (eliminación lógica); activar la
+// devuelve a la operación. Solo el Administrador (403 para los demás).
+export async function cambiarEstadoHerramienta({ id, activa }: { id: number; activa: boolean }): Promise<Herramienta> {
+  const { data } = await httpClient.post<Herramienta>(`${URL}${id}/${activa ? 'activar' : 'desactivar'}/`)
+  return data
+}
+
+// Solo si no tiene movimientos ni transferencias (409 si los tiene); se
+// lleva su historial de costos y su foto.
 export async function eliminarHerramienta(id: number): Promise<void> {
   await httpClient.delete(`${URL}${id}/`)
 }

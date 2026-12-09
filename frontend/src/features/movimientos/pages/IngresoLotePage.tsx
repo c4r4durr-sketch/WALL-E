@@ -21,7 +21,7 @@ import {
   clasesBoton,
 } from '../../../components/ui'
 import { getSession } from '../../auth/session'
-import { useHerramientas } from '../../catalogo/hooks/useHerramientas'
+import { useHerramientasActivas } from '../../catalogo/hooks/useHerramientas'
 import { useSucursales } from '../../usuarios/hooks/useSucursales'
 import { mensajeDeError } from '../../../shared/api/errores'
 import { CANTIDAD, LOTE, propsEntero, reglas } from '../../../shared/validacion'
@@ -83,7 +83,7 @@ function erroresDelLote(error: unknown) {
 
 export function IngresoLotePage() {
   const session = getSession()
-  const catalogo = useHerramientas()
+  const catalogo = useHerramientasActivas()
   const { data: herramientas, isLoading } = catalogo
   const listaSucursales = useSucursales()
   const { data: sucursales } = listaSucursales

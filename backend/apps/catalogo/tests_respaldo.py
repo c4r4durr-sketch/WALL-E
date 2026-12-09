@@ -90,6 +90,15 @@ class RespaldoTests(TransactionTestCase):
         nueva = Herramienta.objects.create(codigo="OTRA-1", nombre="Otra")
         self.assertGreater(nueva.id, self.h.id)
 
+    def test_la_baja_logica_de_una_herramienta_viaja_en_el_respaldo(self):
+        self.h.activa = False
+        self.h.save()
+        self._exportar()
+        self.h.activa = True
+        self.h.save()
+        self._importar("--sin-respaldo")
+        self.assertFalse(Herramienta.objects.get(codigo="MAR-16").activa)
+
     def test_guarda_un_respaldo_de_lo_que_habia(self):
         self._exportar()
         salida = self._importar()

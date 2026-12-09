@@ -17,7 +17,8 @@
 --                     costo_unitario_herramienta (opcionales, NULL si no hay),
 --                     cod_proveedor (NULL o un proveedor activo),
 --                     imagen_herramienta (ruta dentro de backend/media, o NULL),
---                     fecha_registro_herramienta, fecha_actualizacion_herramienta
+--                     activa_herramienta (TRUE al darla de alta; FALSE es la
+--                     baja lógica), fecha_registro_herramienta, fecha_actualizacion_herramienta
 --                     (sin valor por defecto en la base: hay que darlas).
 --   historial_costos  una fila por cada carga o cambio del costo unitario:
 --                     cod_herramienta, costo_anterior_historial_costo (NULL en
@@ -35,7 +36,7 @@ INSERT INTO herramientas (
     unidades_por_caja_herramienta, demanda_anual_herramienta,
     costo_pedido_herramienta, costo_almacenamiento_herramienta,
     dias_entrega_herramienta, costo_unitario_herramienta,
-    cod_proveedor, imagen_herramienta,
+    cod_proveedor, imagen_herramienta, activa_herramienta,
     fecha_registro_herramienta, fecha_actualizacion_herramienta
 ) VALUES (
     'PIC-ACERO', 'Pico de acero con mango', 'Mango de madera 90 cm',
@@ -44,7 +45,7 @@ INSERT INTO herramientas (
     10, 68.00,
     (SELECT cod_proveedor FROM proveedores
       WHERE nombre_proveedor = 'Distribuidora El Constructor' AND estado_proveedor),
-    'productos/pic-acero.jpg',
+    'productos/pic-acero.jpg', TRUE,
     now(), now()
 );
 
