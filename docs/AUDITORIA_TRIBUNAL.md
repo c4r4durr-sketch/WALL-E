@@ -291,14 +291,37 @@ y quedó como `58fe5e9`. `762eee7` ya no está en la rama.
 
 **Estado de las historias:** las 27 hechas.
 
+### Merge de `herramienta-activa` y N° 17 (09/12/2026)
+
+`origin/main` traía `286d136` «Merge herramienta-activa en main» (baja
+lógica de herramientas con el campo `activa` y borrado real si no tiene
+movimientos), que esta rama no tenía. Se juntó con merge (sin rebase).
+
+| Commit | Qué se hizo | Hallazgos |
+|---|---|---|
+| `476bc74` | Merge de `origin/main`. Conflictos resueltos conservando las dos cosas: `_registrar` recibe `es_transferencia` (permisos de sucursal, tanda) y `exigir_activa` (baja lógica); las vistas atrapan `CantidadExcesivaError` y `HerramientaInactivaError`; Movimientos, Indicadores y Transferencias conservan los permisos del Supervisor y solo ofrecen herramientas activas. Ajustes por la combinación: el ingreso por lote rechaza en su línea una herramienta inactiva (antes daba 500) y su pantalla solo ofrece activas; `docs/plantilla_herramientas.sql` escribe `activa_herramienta`; la prueba del historial de una inactiva lee la respuesta paginada (N° 19). 8 pruebas nuevas o ampliadas (lote, Supervisor que completa una pendiente de una herramienta ya desactivada y que no ajusta una inactiva, Excel de reposición y productos para pedir, `exportar_datos`/`importar_datos` conservan `activa`, `importar_herramientas` y la plantilla SQL la dejan activa) | N° 16 |
+| `ad98a5b` | El Supervisor ve en la auditoría solo su sucursal (movimientos, promociones, transferencias de las que es origen o destino, el registro de su sucursal) y el catálogo común (herramientas y proveedores), sin los cambios de cuentas de usuario. Igual en la consulta, el Excel y las opciones de los filtros. Lista blanca: una tabla auditada nueva queda fuera para el Supervisor hasta que se diga a quién pertenece. 6 pruebas | N° 17 |
+
+**Migraciones:** la única nueva es `catalogo/0009_herramienta_activa`
+(depende de la 0008); no choca con las de las tandas (movimientos 0009,
+transferencias 0006) porque son de otras apps, y `makemigrations --check`
+no detecta cambios: no hizo falta migración de merge. **Falta `migrate`**
+(catalogo 0009, además de las del N° 31).
+
+**N° 16 cerrado** por `herramienta-activa`: baja lógica (solo el
+Administrador desactiva o reactiva; la inactiva conserva su historial y
+sigue en reportes y auditoría, pero no se opera con ella ni aparece en
+reposición, productos para pedir ni promociones) y borrado real cuando no
+tiene movimientos, transferencias ni promociones (su historial de costos
+y su foto se van con ella).
+
+**Al cerrar:** 487 pruebas del backend en verde (~45 s), y `tsc`, `oxlint`
+y build del frontend sin errores.
+
 **Queda pendiente:**
-- **Esperando aprobación:** N° 17 (el Supervisor ve el historial de
-  auditoría completo).
 - **Decidido no hacer por ahora:** N° 21 (sesión vencida en medio de un
   formulario) y N° 27 (anualizar la demanda).
 - **Para decidir:**
-  - N° 16: las herramientas no tienen baja lógica (Activo/Desactivo);
-    una con historial de costos sigue sin poder borrarse;
   - N° 28: actualizar el ejemplo MAR-16 del informe. Al 05/12/2026 da
     D = 250, EOQ 74,54 → 7 cajas (84 u.), ROP 9,59 y stock 102.
 - **Tanda 3:** del N° 33 al 40.
