@@ -6,10 +6,13 @@ docs). Ninguna regla de negocio vive acá: eso está en domain/ y use_cases/
 de cada app.
 """
 
+import sys
 from datetime import timedelta
 from pathlib import Path
 
 import environ
+
+from .seguridad import validar_secret_key
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -21,9 +24,9 @@ env = environ.Env(
 )
 environ.Env.read_env(BASE_DIR / ".env")
 
-# Sin valor por defecto: si falta en .env, Django no arranca (antes caía en
-# una clave conocida y nadie se enteraba).
-SECRET_KEY = env("DJANGO_SECRET_KEY")
+# Sin valor por defecto: si falta en .env, o si quedó el texto de ejemplo
+# de .env.example ("cambia-esto"), Django no arranca.
+SECRET_KEY = validar_secret_key(env("DJANGO_SECRET_KEY"))
 DEBUG = env("DEBUG")
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
 
@@ -39,6 +42,9 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     # Terceros
     "rest_framework",
+    # Lista negra de refresh tokens: cerrar sesión los invalida en el
+    # servidor (trae sus propias migraciones).
+    "rest_framework_simplejwt.token_blacklist",
     "drf_spectacular",
     "corsheaders",
     # Apps propias, una por bounded context. Cada una sigue la misma
@@ -125,6 +131,12 @@ AUTH_PASSWORD_VALIDATORS = [
     # seguridad del frontend (components/ui/PasswordStrength.tsx).
     {"NAME": "apps.usuarios.infrastructure.validadores.ComplejidadPasswordValidator"},
 ]
+
+# Solo al correr "manage.py test": un hasher rápido. PBKDF2 (el de
+# producción) es lento a propósito y, con cientos de usuarios creados en
+# las pruebas, la suite tardaba más de una hora. Nunca se usa fuera de tests.
+if len(sys.argv) > 1 and sys.argv[1] == "test":
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
 
 # Internationalization

@@ -39,15 +39,28 @@ class MovimientoRepositoryDjango(MovimientoRepository):
         modelo = MovimientoModel.objects.select_related("usuario").filter(pk=movimiento_id).first()
         return _a_entidad(modelo) if modelo else None
 
-    def listar(
-        self, herramienta_id: Optional[int] = None, sucursal_id: Optional[int] = None
-    ) -> list[Movimiento]:
-        consulta = MovimientoModel.objects.select_related("usuario").order_by("-creado_en", "-id")
+    @staticmethod
+    def _filtrados(herramienta_id: Optional[int], sucursal_id: Optional[int]):
+        consulta = MovimientoModel.objects.all()
         if herramienta_id is not None:
             consulta = consulta.filter(herramienta_id=herramienta_id)
         if sucursal_id is not None:
             consulta = consulta.filter(sucursal_id=sucursal_id)
-        return [_a_entidad(m) for m in consulta]
+        return consulta
+
+    def listar(
+        self,
+        herramienta_id: Optional[int] = None,
+        sucursal_id: Optional[int] = None,
+        desde: int = 0,
+        limite: Optional[int] = None,
+    ) -> list[Movimiento]:
+        consulta = self._filtrados(herramienta_id, sucursal_id).select_related("usuario").order_by("-creado_en", "-id")
+        hasta = None if limite is None else desde + limite
+        return [_a_entidad(m) for m in consulta[desde:hasta]]
+
+    def contar(self, herramienta_id: Optional[int] = None, sucursal_id: Optional[int] = None) -> int:
+        return self._filtrados(herramienta_id, sucursal_id).count()
 
     def listar_del_dia(self, sucursal_id: int, fecha) -> list[Movimiento]:
         # __date convierte creado_en (UTC en la base) a la zona actual

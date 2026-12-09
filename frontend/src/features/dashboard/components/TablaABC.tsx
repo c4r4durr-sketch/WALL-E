@@ -3,12 +3,14 @@ import { BarChart3, ChevronRight } from 'lucide-react'
 import { Card, CardHeader, EmptyState, SegmentedControl, Table, THead, Td, Th, Tr, cx } from '../../../components/ui'
 import { CeldaHerramienta } from '../../catalogo/components/CeldaHerramienta'
 import { useFotos } from '../../catalogo/hooks/useFotos'
-import { decimal } from '../../../shared/formato'
+import { bs, decimal } from '../../../shared/formato'
 import type { ClasificacionABC } from '../api/indicadoresApi'
 
 // Clasificación ABC (tabla, no gráfico: lo que se busca es qué herramienta
 // está en qué clase). La clase se muestra con su letra, nunca solo con
 // color. Clic (o Enter) en una fila = ver su EOQ y punto de reorden.
+// La clase es por unidades; al lado va la clase por valor, que es la que usa
+// Reportes (un producto barato que se vende mucho puede ser A y C a la vez).
 
 type Clase = ClasificacionABC['clase']
 
@@ -61,7 +63,7 @@ export function TablaABC({ filas, onSeleccionar }: Props) {
         <CardHeader
           className="px-6 pb-4 pt-6"
           titulo="Herramientas por clase"
-          descripcion="Por unidades vendidas en los últimos 12 meses (solo salidas reales; ajustes y transferencias no cuentan)."
+          descripcion="Clase por unidades vendidas en los últimos 12 meses (solo salidas reales). «Por valor» usa unidades × costo unitario, como el ABC de Reportes."
           acciones={
             <SegmentedControl<Clase | 'todas'>
               etiqueta="Filtrar por clase"
@@ -93,6 +95,8 @@ export function TablaABC({ filas, onSeleccionar }: Props) {
                 <Th numerico>Unidades vendidas</Th>
                 <Th numerico>% del total</Th>
                 <Th numerico>% acumulado</Th>
+                <Th numerico>Valor vendido</Th>
+                <Th>Por valor</Th>
                 <Th><span className="sr-only">Ver indicadores</span></Th>
               </tr>
             </THead>
@@ -116,6 +120,8 @@ export function TablaABC({ filas, onSeleccionar }: Props) {
                   <Td numerico className="font-semibold">{f.unidades_vendidas}</Td>
                   <Td numerico>{decimal(f.porcentaje, 1)} %</Td>
                   <Td numerico>{decimal(f.porcentaje_acumulado, 1)} %</Td>
+                  <Td numerico className="whitespace-nowrap">{f.valor_vendido === null ? '—' : bs(Number(f.valor_vendido))}</Td>
+                  <Td>{f.clase_por_valor ? <Letra clase={f.clase_por_valor} /> : <span className="text-xs text-muted">Sin costo</span>}</Td>
                   <Td className="w-10 text-muted"><ChevronRight size={16} aria-hidden /></Td>
                 </Tr>
               ))}

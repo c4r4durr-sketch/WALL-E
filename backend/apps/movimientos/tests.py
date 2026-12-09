@@ -44,9 +44,13 @@ class MovimientosEnMemoria:
     def obtener_por_id(self, movimiento_id):
         return next((m for m in self.datos if m.id == movimiento_id), None)
 
-    def listar(self, herramienta_id=None, sucursal_id=None):
-        return [m for m in self.datos
-                if herramienta_id in (None, m.herramienta_id) and sucursal_id in (None, m.sucursal_id)]
+    def listar(self, herramienta_id=None, sucursal_id=None, desde=0, limite=None):
+        filtrados = [m for m in self.datos
+                     if herramienta_id in (None, m.herramienta_id) and sucursal_id in (None, m.sucursal_id)]
+        return filtrados[desde:None if limite is None else desde + limite]
+
+    def contar(self, herramienta_id=None, sucursal_id=None):
+        return len(self.listar(herramienta_id, sucursal_id))
 
     def unidades_por_tipo(self, herramienta_id, sucursal_id):
         totales: dict[TipoMovimiento, int] = {}
@@ -225,7 +229,7 @@ class MovimientoApiTests(_ApiBase):
         self._registrar(cantidad=5)
         self._registrar(tipo="SALIDA", cantidad=2)
         self._registrar(cantidad=1, herramienta=otra.id)
-        historial = self.client.get(URL, {"herramienta": self.herramienta.id}).json()
+        historial = self.client.get(URL, {"herramienta": self.herramienta.id}).json()["resultados"]
         self.assertEqual([m["tipo_movimiento"] for m in historial], ["SALIDA", "ENTRADA"])  # más reciente primero
 
     def test_datos_invalidos(self):
@@ -337,7 +341,7 @@ class AjusteApiTests(_ApiBase):
         self.assertEqual((datos["tipo_movimiento"], datos["cantidad_unidades"], datos["motivo"]),
                          ("AJUSTE_POSITIVO", 12, "Conteo físico"))
         self.assertEqual(self._stock(self.central.id).json()[0]["unidades"], 12)
-        self.assertEqual(self.client.get(URL, {"herramienta": self.herramienta.id}).json()[0]["motivo"], "Conteo físico")
+        self.assertEqual(self.client.get(URL, {"herramienta": self.herramienta.id}).json()["resultados"][0]["motivo"], "Conteo físico")
 
     def test_empleado_no_puede_ajustar(self):
         self.client.force_authenticate(self.empleado)
@@ -398,3 +402,283 @@ class ValidacionMovimientosApiTests(_ApiBase):
                 respuesta = self._ajustar(motivo=motivo)
                 self.assertEqual(respuesta.status_code, 400)
                 self.assertIn("motivo", respuesta.json())
+
+
+class AjusteSupervisorOtraSucursalTests(_ApiBase):
+    """El Supervisor corrige stock solo en su sucursal; el Administrador,
+    en cualquiera."""
+
+    def _ajustar(self, sucursal, sentido="NEGATIVO"):
+        return self.client.post(f"{URL}ajustes/", {
+            "herramienta": self.herramienta.id, "sucursal": sucursal.id,
+            "sentido": sentido, "tipo_unidad": "UNIDAD", "cantidad": 5, "motivo": "Conteo físico",
+        }, format="json")
+
+    def test_supervisor_no_ajusta_otra_sucursal(self):
+        self._registrar(sucursal=self.norte.id, cantidad=10)
+        self.client.force_authenticate(self.supervisor)  # Supervisor de Central
+        for sentido in ("NEGATIVO", "POSITIVO"):
+            respuesta = self._ajustar(self.norte, sentido)
+            self.assertEqual(respuesta.status_code, 403)
+            self.assertIn("tu sucursal", respuesta.json()["detail"])
+        self.assertEqual(MovimientoModel.objects.filter(tipo_movimiento__startswith="AJUSTE").count(), 0)
+
+    def test_supervisor_ajusta_su_sucursal(self):
+        self._registrar(sucursal=self.central.id, cantidad=10)
+        self.client.force_authenticate(self.supervisor)
+        self.assertEqual(self._ajustar(self.central).status_code, 201)
+
+    def test_admin_ajusta_cualquier_sucursal(self):
+        self._registrar(sucursal=self.norte.id, cantidad=10)
+        self.assertEqual(self._ajustar(self.norte).status_code, 201)
+
+
+class CantidadesMaximasTests(_ApiBase):
+    """Una cantidad enorme se rechaza con 400 (antes desbordaba el entero de
+    PostgreSQL y respondía 500)."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.raise_request_exception = False
+
+    def test_cantidad_mayor_al_maximo_es_400(self):
+        from apps.comun.reglas import CANTIDAD_MAXIMA
+
+        for tipo in ("ENTRADA", "SALIDA"):
+            respuesta = self._registrar(tipo=tipo, cantidad=CANTIDAD_MAXIMA + 1)
+            self.assertEqual(respuesta.status_code, 400)
+            self.assertIn("cantidad", respuesta.json())
+        self.assertEqual(self._registrar(cantidad=200_000_000, unidad="CAJA").status_code, 400)
+
+    def test_cajas_que_convertidas_superan_el_maximo_de_unidades_es_400(self):
+        # 100.000 cajas de 12 = 1.200.000 unidades > 1.000.000.
+        respuesta = self._registrar(cantidad=100_000, unidad="CAJA")
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn("como máximo", respuesta.json()["cantidad"][0])
+        self.assertEqual(MovimientoModel.objects.count(), 0)
+
+    def test_el_maximo_exacto_se_acepta(self):
+        from apps.comun.reglas import CANTIDAD_MAXIMA
+
+        self.assertEqual(self._registrar(cantidad=CANTIDAD_MAXIMA).status_code, 201)
+
+    def test_ajuste_enorme_es_400(self):
+        for cantidad, unidad in ((10**12, "UNIDAD"), (100_000, "CAJA")):
+            respuesta = self.client.post(f"{URL}ajustes/", {
+                "herramienta": self.herramienta.id, "sucursal": self.central.id, "sentido": "POSITIVO",
+                "tipo_unidad": unidad, "cantidad": cantidad, "motivo": "Conteo",
+            }, format="json")
+            self.assertEqual(respuesta.status_code, 400)
+
+    def test_unidades_por_caja_enorme_es_400(self):
+        respuesta = self.client.patch(f"/api/catalogo/herramientas/{self.herramienta.id}/",
+                                      {"unidades_por_caja": 99_999_999_999}, format="json")
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn("unidades_por_caja", respuesta.json())
+
+
+class IngresoPorLoteTests(_ApiBase):
+    """HU10: POST /api/movimientos/lote/ registra varias entradas en una sola
+    transacción; si una línea está mal, no se guarda ninguna."""
+
+    def setUp(self):
+        super().setUp()
+        self.amoladora = HerramientaModel.objects.create(codigo="A-1", nombre="Amoladora", unidades_por_caja=6)
+        self.sierra = HerramientaModel.objects.create(codigo="S-1", nombre="Sierra", unidades_por_caja=1)
+
+    def _lote(self, lineas, sucursal=None, referencia=""):
+        return self.client.post(f"{URL}lote/", {
+            "sucursal": sucursal or self.central.id, "referencia": referencia, "lineas": lineas,
+        }, format="json")
+
+    def _linea(self, herramienta, cantidad=1, unidad="UNIDAD"):
+        return {"herramienta": herramienta.id, "tipo_unidad": unidad, "cantidad": cantidad}
+
+    def test_lote_correcto_guarda_todas_las_entradas_con_la_referencia(self):
+        respuesta = self._lote([
+            self._linea(self.herramienta, 2, "CAJA"),
+            self._linea(self.amoladora, 5),
+            self._linea(self.sierra, 3, "CAJA"),
+        ], referencia="  Factura 0042 ")
+        self.assertEqual(respuesta.status_code, 201)
+        datos = respuesta.json()
+        self.assertEqual([m["cantidad_unidades"] for m in datos], [24, 5, 3])
+        self.assertTrue(all(m["tipo_movimiento"] == "ENTRADA" for m in datos))
+        self.assertTrue(all(m["motivo"] == "Ingreso por lote: Factura 0042" for m in datos))
+        self.assertTrue(all(m["usuario_username"] == "admin_t" for m in datos))
+        self.assertEqual(self._stock(self.central.id).json()[0]["unidades"], 24)
+
+    def test_sin_referencia_el_motivo_es_ingreso_por_lote(self):
+        respuesta = self._lote([self._linea(self.amoladora, 1)])
+        self.assertEqual(respuesta.json()[0]["motivo"], "Ingreso por lote")
+
+    def test_una_linea_mala_no_guarda_ninguna_y_el_error_va_en_su_fila(self):
+        respuesta = self._lote([
+            self._linea(self.herramienta, 2),
+            {"herramienta": 9999, "tipo_unidad": "UNIDAD", "cantidad": 1},
+            self._linea(self.amoladora, 3),
+        ])
+        self.assertEqual(respuesta.status_code, 400)
+        lineas = respuesta.json()["lineas"]
+        self.assertEqual(lineas[0], {})
+        self.assertIn("herramienta", lineas[1])
+        self.assertEqual(lineas[2], {})
+        self.assertEqual(MovimientoModel.objects.count(), 0)
+
+    def test_cantidad_invalida_en_una_fila_es_400_en_esa_fila(self):
+        respuesta = self._lote([self._linea(self.herramienta, 1), self._linea(self.amoladora, 0)])
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn("cantidad", respuesta.json()["lineas"][1])
+        self.assertEqual(MovimientoModel.objects.count(), 0)
+
+    def test_cajas_que_superan_el_maximo_de_unidades_es_400(self):
+        respuesta = self._lote([self._linea(self.herramienta, 100_000, "CAJA")])
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn("como máximo", respuesta.json()["lineas"][0]["cantidad"][0])
+
+    def test_herramienta_repetida_es_400_en_la_segunda_fila(self):
+        respuesta = self._lote([self._linea(self.herramienta, 1), self._linea(self.herramienta, 2)])
+        self.assertEqual(respuesta.status_code, 400)
+        lineas = respuesta.json()["lineas"]
+        self.assertEqual(lineas[0], {})
+        self.assertIn("fila 1", lineas[1]["herramienta"][0])
+        self.assertEqual(MovimientoModel.objects.count(), 0)
+
+    def test_lote_vacio_o_de_mas_de_50_lineas_es_400(self):
+        self.assertIn("al menos una", self._lote([]).json()["lineas"][0])
+        muchas = [self._linea(self.herramienta, 1)] * 51
+        self.assertIn("50", self._lote(muchas).json()["lineas"][0])
+        self.assertEqual(MovimientoModel.objects.count(), 0)
+
+    def test_empleado_solo_en_su_sucursal(self):
+        self.client.force_authenticate(self.empleado)
+        self.assertEqual(self._lote([self._linea(self.amoladora)], sucursal=self.norte.id).status_code, 403)
+        self.assertEqual(self._lote([self._linea(self.amoladora)], sucursal=self.central.id).status_code, 201)
+
+    def test_sucursal_inactiva_es_400(self):
+        self.norte.activa = False
+        self.norte.save()
+        respuesta = self._lote([self._linea(self.amoladora)], sucursal=self.norte.id)
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertIn("sucursal", respuesta.json())
+
+    def test_sin_sesion_es_401(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self._lote([self._linea(self.amoladora)]).status_code, 401)
+
+    def test_queda_en_la_auditoria_con_autor(self):
+        from apps.auditoria.infrastructure.models import HistorialModificacion
+
+        self._lote([self._linea(self.herramienta, 1), self._linea(self.amoladora, 1)])
+        altas = HistorialModificacion.objects.filter(tabla_afectada="movimientos.Movimiento", accion="INSERT")
+        self.assertEqual(altas.count(), 2)
+
+
+class SupervisorSoloEnSuSucursalTests(_ApiBase):
+    """N° 4 de la auditoría: el Supervisor registra entradas, salidas e
+    ingresos por lote solo en su sucursal, igual que el Empleado. El
+    Administrador, en cualquiera."""
+
+    def setUp(self):
+        super().setUp()
+        self._registrar(cantidad=50, sucursal=self.norte.id)  # stock en Norte (admin)
+        self.client.force_authenticate(self.supervisor)  # Supervisor de Central
+
+    def _lote(self, sucursal):
+        return self.client.post(f"{URL}lote/", {"sucursal": sucursal, "lineas": [
+            {"herramienta": self.herramienta.id, "tipo_unidad": "UNIDAD", "cantidad": 1}]}, format="json")
+
+    def test_en_otra_sucursal_es_403(self):
+        for tipo in ("ENTRADA", "SALIDA"):
+            respuesta = self._registrar(tipo=tipo, cantidad=1, sucursal=self.norte.id)
+            self.assertEqual(respuesta.status_code, 403, tipo)
+            self.assertIn("tu sucursal", respuesta.json()["detail"])
+        self.assertEqual(self._lote(self.norte.id).status_code, 403)
+        self.assertEqual(MovimientoModel.objects.filter(sucursal=self.norte).count(), 1)
+
+    def test_en_su_sucursal_puede(self):
+        self.assertEqual(self._registrar(cantidad=5, sucursal=self.central.id).status_code, 201)
+        self.assertEqual(self._registrar(tipo="SALIDA", cantidad=1, sucursal=self.central.id).status_code, 201)
+        self.assertEqual(self._lote(self.central.id).status_code, 201)
+
+    def test_el_administrador_sigue_en_cualquiera(self):
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self._registrar(tipo="SALIDA", cantidad=1, sucursal=self.norte.id).status_code, 201)
+        self.assertEqual(self._lote(self.norte.id).status_code, 201)
+
+
+class EmpleadoVeSoloSuSucursalTests(_ApiBase):
+    """N° 18 de la auditoría: el Empleado no lee los movimientos de otra sucursal."""
+
+    def setUp(self):
+        super().setUp()
+        self.de_central = self._registrar(cantidad=5, sucursal=self.central.id).json()["id"]
+        self.de_norte = self._registrar(cantidad=3, sucursal=self.norte.id).json()["id"]
+
+    def _sucursales(self, params=None):
+        return {m["sucursal"] for m in self.client.get(URL, params or {}).json()["resultados"]}
+
+    def test_sin_filtro_ve_solo_su_sucursal(self):
+        self.client.force_authenticate(self.empleado)
+        self.assertEqual(self._sucursales({"herramienta": self.herramienta.id}), {self.central.id})
+        self.assertEqual(self._sucursales({"sucursal": self.central.id}), {self.central.id})
+
+    def test_pedir_otra_sucursal_es_403_y_el_detalle_404(self):
+        self.client.force_authenticate(self.empleado)
+        self.assertEqual(self.client.get(URL, {"sucursal": self.norte.id}).status_code, 403)
+        self.assertEqual(self.client.get(f"{URL}{self.de_norte}/").status_code, 404)
+        self.assertEqual(self.client.get(f"{URL}{self.de_central}/").status_code, 200)
+
+    def test_administrador_y_supervisor_ven_todas(self):
+        for usuario in (self.admin, self.supervisor):
+            self.client.force_authenticate(usuario)
+            with self.subTest(rol=usuario.rol):
+                self.assertEqual(self._sucursales(), {self.central.id, self.norte.id})
+                self.assertEqual(self.client.get(f"{URL}{self.de_norte}/").status_code, 200)
+
+
+class PaginacionMovimientosTests(_ApiBase):
+    """N° 19 de la auditoría: el historial viene por páginas."""
+
+    def setUp(self):
+        super().setUp()
+        for cantidad in range(1, 8):  # 7 entradas, la de cantidad 7 es la más reciente
+            self._registrar(cantidad=cantidad)
+
+    def test_pagina_con_total_y_orden(self):
+        datos = self.client.get(URL, {"tamano": 3}).json()
+        self.assertEqual((datos["total"], datos["pagina"], datos["paginas"], datos["tamano"]), (7, 1, 3, 3))
+        self.assertEqual([m["cantidad"] for m in datos["resultados"]], [7, 6, 5])
+        ultima = self.client.get(URL, {"tamano": 3, "pagina": 3}).json()
+        self.assertEqual([m["cantidad"] for m in ultima["resultados"]], [1])
+        fuera = self.client.get(URL, {"tamano": 3, "pagina": 9}).json()
+        self.assertEqual((fuera["total"], fuera["resultados"]), (7, []))
+
+    def test_por_defecto_50_y_tope_100(self):
+        self.assertEqual(self.client.get(URL).json()["tamano"], 50)
+        self.assertEqual(self.client.get(URL, {"tamano": 101}).status_code, 400)
+        self.assertEqual(self.client.get(URL, {"pagina": 0}).status_code, 400)
+
+    def test_el_filtro_de_sucursal_cuenta_bien(self):
+        self._registrar(cantidad=1, sucursal=self.norte.id)
+        self.assertEqual(self.client.get(URL, {"sucursal": self.norte.id}).json()["total"], 1)
+        self.client.force_authenticate(self.empleado)
+        self.assertEqual(self.client.get(URL).json()["total"], 7)
+
+
+class RestriccionesDeLaBaseTests(_ApiBase):
+    """N° 31: aunque se salte la aplicación (SQL u ORM directo), la base
+    rechaza cantidades en 0 o negativas."""
+
+    def _crear(self, **cambios):
+        from django.db import IntegrityError, transaction
+        datos = dict(herramienta=self.herramienta, sucursal=self.central, usuario=self.admin,
+                     tipo_movimiento="ENTRADA", tipo_unidad="UNIDAD", cantidad=1, cantidad_unidades=1)
+        datos.update(cambios)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            MovimientoModel.objects.create(**datos)
+
+    def test_cantidad_y_unidades_mayores_que_cero(self):
+        self._crear(cantidad=0)
+        self._crear(cantidad_unidades=0)
+        self.assertEqual(MovimientoModel.objects.count(), 0)

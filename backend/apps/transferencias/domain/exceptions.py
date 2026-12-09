@@ -27,3 +27,9 @@ class ResolucionNoPermitidaError(Exception):
 
 class MotivoRechazoObligatorioError(Exception):
     """Rechazar una transferencia exige explicar por qué."""
+
+
+class AutoaprobacionNoPermitidaError(Exception):
+    """Un Supervisor no puede completar una transferencia que solicitó él
+    mismo: la aprueba otra persona (el Administrador o el Supervisor de la
+    otra sucursal)."""

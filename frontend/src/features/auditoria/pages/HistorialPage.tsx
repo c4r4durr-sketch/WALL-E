@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react'
-import { ChevronDown, ChevronLeft, ChevronRight, FilterX, SearchX, ShieldCheck } from 'lucide-react'
+import { ChevronDown, FilterX, SearchX, ShieldCheck } from 'lucide-react'
 import {
   Aviso,
   Badge,
@@ -10,6 +10,7 @@ import {
   IconButton,
   Input,
   PageHeader,
+  Paginacion,
   Select,
   SkeletonFilas,
   Table,
@@ -23,14 +24,19 @@ import {
 import { mensajeDeError } from '../../../shared/api/errores'
 import { fechaHora, hoyEnLaPaz } from '../../../shared/formato'
 import { reglas } from '../../../shared/validacion'
+import { Rol } from '../../../shared/types/roles'
+import { getSession } from '../../auth/session'
 import { DetalleCambio } from '../components/DetalleCambio'
+import { ExportarExcel } from '../../reportes/components/ExportarExcel'
 import { useHistorial, useOpcionesHistorial } from '../hooks/useHistorial'
 import type { AccionAuditoria, FiltroHistorial, RegistroHistorial } from '../api/auditoriaApi'
 
 // Historial de modificaciones (HU13), solo lectura: quién dio de alta,
 // editó o dio de baja cada registro, y cuándo (hora de La Paz). Lo ven el
 // Administrador y el Supervisor; la ruta tiene RequireRol y el backend
-// responde 403 al Empleado. El filtro Origen separa lo que hicieron los
+// responde 403 al Empleado. El Supervisor ve solo lo de su sucursal y el
+// catálogo común, sin los cambios de cuentas de usuario (N° 17): el
+// recorte lo hace el backend, acá solo se avisa. El filtro Origen separa lo que hicieron los
 // usuarios de lo que cargaron los comandos (cargar_demo firma lo suyo; los
 // demás comandos no tienen autor y se muestran como "Sistema").
 
@@ -57,6 +63,7 @@ const COLUMNAS = 7
 
 export function HistorialPage() {
   const hoy = hoyEnLaPaz()
+  const esSupervisor = getSession()?.rol === Rol.SUPERVISOR
   const [filtro, setFiltro] = useState<FiltroHistorial>(FILTRO_VACIO)
   const [abiertoId, setAbiertoId] = useState<number | null>(null)
   const { data: opciones } = useOpcionesHistorial()
@@ -84,6 +91,9 @@ export function HistorialPage() {
     setAbiertoId(null)
   }
 
+  const paramsExcel = Object.fromEntries(
+    Object.entries(filtro).filter(([campo, v]) => campo !== 'pagina' && v !== '' && v !== undefined),
+  )
   const hayFiltros = Object.entries(filtro).some(([campo, v]) => campo !== 'pagina' && v)
 
   return (
@@ -91,7 +101,21 @@ export function HistorialPage() {
       <PageHeader
         migas={['Administración', 'Auditoría']}
         titulo="Auditoría"
-        subtitulo="Registro automático de altas, ediciones y bajas, con su autor. Solo lectura."
+        subtitulo={
+          esSupervisor
+            ? 'Altas, ediciones y bajas de tu sucursal y del catálogo, con su autor. Solo lectura; las cuentas de usuario las ve el Administrador.'
+            : 'Registro automático de altas, ediciones y bajas, con su autor. Solo lectura.'
+        }
+        acciones={
+          // Mismos filtros que la tabla (sin la página): hasta 5.000 filas.
+          <ExportarExcel
+            url="/auditoria/historial/excel/"
+            params={paramsExcel}
+            nombre="historial"
+            deshabilitado={!pagina || filtroInvalido}
+            vacio={pagina?.total === 0}
+          />
+        }
       />
 
       <Card className="grid grid-cols-[repeat(6,minmax(0,1fr))_auto] items-start gap-4">
@@ -199,23 +223,7 @@ export function HistorialPage() {
         )}
       </Card>
 
-      {pagina && pagina.total > 0 && (
-        <div className="flex items-center justify-between text-[13px] font-medium text-muted">
-          <span className="tabular-nums">
-            Página {pagina.pagina} de {pagina.paginas} · {pagina.total.toLocaleString('es')}{' '}
-            {pagina.total === 1 ? 'registro' : 'registros'}
-          </span>
-          <div className="flex gap-2">
-            <Button tamano="sm" icono={<ChevronLeft size={16} aria-hidden />} disabled={pagina.pagina <= 1 || isFetching} onClick={() => irA(pagina.pagina - 1)}>
-              Anterior
-            </Button>
-            <Button tamano="sm" disabled={pagina.pagina >= pagina.paginas || isFetching} onClick={() => irA(pagina.pagina + 1)}>
-              Siguiente
-              <ChevronRight size={16} aria-hidden />
-            </Button>
-          </div>
-        </div>
-      )}
+      {pagina && <Paginacion pagina={pagina} onIr={irA} cargando={isFetching} siempre />}
     </>
   )
 }

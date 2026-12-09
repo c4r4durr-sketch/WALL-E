@@ -62,11 +62,19 @@ class TransferenciaRepositoryDjango(TransferenciaRepository):
         modelo = TransferenciaModel.objects.select_for_update().filter(pk=transferencia_id).first()
         return _a_entidad(modelo) if modelo else None
 
-    def listar(self, estado: Optional[EstadoTransferencia] = None) -> list[Transferencia]:
+    def listar(
+        self, estado: Optional[EstadoTransferencia] = None, desde: int = 0, limite: Optional[int] = None
+    ) -> list[Transferencia]:
         consulta = _consulta().order_by("-creado_en", "-id")
         if estado is not None:
             consulta = consulta.filter(estado=EstadoTransferencia(estado).value)
-        return [_a_entidad(m) for m in consulta]
+        return [_a_entidad(m) for m in consulta[desde:None if limite is None else desde + limite]]
+
+    def contar(self, estado: Optional[EstadoTransferencia] = None) -> int:
+        consulta = TransferenciaModel.objects.all()
+        if estado is not None:
+            consulta = consulta.filter(estado=EstadoTransferencia(estado).value)
+        return consulta.count()
 
     def guardar(self, transferencia: Transferencia) -> Transferencia:
         if transferencia.id is None:

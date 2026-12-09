@@ -42,3 +42,32 @@ class MotivoObligatorioError(Exception):
 class SucursalNoPermitidaError(Exception):
     """El usuario intenta registrar un movimiento en una sucursal que no es
     la suya (un Empleado solo opera en su propio mostrador)."""
+
+
+class CantidadExcesivaError(Exception):
+    """La operación supera el máximo de unidades permitido (en cajas, el
+    total convertido a unidades)."""
+
+    def __init__(self, maximo: int):
+        super().__init__(maximo)
+        self.maximo = maximo
+
+
+class LoteVacioError(Exception):
+    """Un ingreso por lote sin líneas."""
+
+
+class LoteDemasiadoGrandeError(Exception):
+    def __init__(self, maximo: int):
+        super().__init__(maximo)
+        self.maximo = maximo
+
+
+class LoteInvalidoError(Exception):
+    """Una o más líneas del lote tienen errores. `errores` va alineado con
+    las líneas: errores[i] es un dict campo -> mensaje (vacío si la línea
+    está bien). Si hay alguno, no se registra ninguna línea."""
+
+    def __init__(self, errores: list[dict[str, str]]):
+        super().__init__(errores)
+        self.errores = errores

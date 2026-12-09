@@ -183,3 +183,59 @@ class ReposicionSucursalApiTests(APITestCase):
         self.assertEqual(self.client.get("/api/indicadores/eoq/9999/sucursales/").status_code, 404)
         self.client.force_authenticate(None)
         self.assertEqual(self.client.get("/api/indicadores/productos-para-pedir/").status_code, 401)
+
+
+def _filas_excel(respuesta):
+    from io import BytesIO
+    from openpyxl import load_workbook
+
+    hoja = load_workbook(BytesIO(respuesta.content)).active
+    return [[c.value for c in fila] for fila in hoja.iter_rows()]
+
+
+class ExcelReposicionTests(ReposicionSucursalApiTests):
+    """HU25: Productos para pedir y Reposición EOQ también se exportan a
+    Excel, con los mismos datos que la pantalla."""
+
+    def _con_alerta(self):
+        self._mov("ENTRADA", 400, self.central, dias_atras=200)
+        self._mov("SALIDA", 395, self.central, dias_atras=30)  # stock 5, ROP general 10.8 -> alerta
+
+    def test_productos_para_pedir_en_excel(self):
+        self._con_alerta()
+        respuesta = self.client.get("/api/indicadores/productos-para-pedir/excel/", {"sucursal": self.central.id})
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertIn('filename="productos-para-pedir-central-', respuesta["Content-Disposition"])
+        filas = _filas_excel(respuesta)
+        self.assertEqual(filas[0][0], "Productos para pedir")
+        self.assertEqual(filas[3][:3], ["Código", "Herramienta", "Sucursal"])
+        linea = filas[4]
+        self.assertEqual(linea[:4], ["TAL", "Taladro", "Central", 5])
+        self.assertEqual(linea[7], "Observada")
+        # EOQ = raiz(2*395*120/8) = 108.9 -> 114 unidades = 19 cajas de 6.
+        self.assertEqual((linea[9], linea[10]), (19, 114))
+
+    def test_reposicion_en_excel(self):
+        self._con_alerta()
+        respuesta = self.client.get("/api/indicadores/reposicion/excel/")
+        self.assertEqual(respuesta.status_code, 200)
+        filas = _filas_excel(respuesta)
+        self.assertEqual(filas[0][0], "Reposición EOQ")
+        self.assertEqual(filas[4][:3], ["TAL", "Taladro", 5])
+        self.assertEqual((filas[4][5], filas[4][6]), (19, 114))
+
+    def test_vacios_son_409_sin_archivo(self):
+        # Con stock de sobra en las dos sucursales no hay nada que pedir.
+        self._mov("ENTRADA", 1000, self.central)
+        self._mov("ENTRADA", 1000, self.norte)
+        for url in ("/api/indicadores/productos-para-pedir/excel/", "/api/indicadores/reposicion/excel/"):
+            respuesta = self.client.get(url)
+            self.assertEqual(respuesta.status_code, 409, url)
+            self.assertIn("vacío", respuesta.json()["detail"])
+
+    def test_sucursal_invalida_400_y_sin_sesion_401(self):
+        self.assertEqual(self.client.get("/api/indicadores/productos-para-pedir/excel/",
+                                         {"sucursal": 9999}).status_code, 400)
+        self.client.force_authenticate(None)
+        for url in ("/api/indicadores/productos-para-pedir/excel/", "/api/indicadores/reposicion/excel/"):
+            self.assertEqual(self.client.get(url).status_code, 401)

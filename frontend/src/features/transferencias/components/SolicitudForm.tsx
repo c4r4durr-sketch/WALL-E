@@ -8,7 +8,7 @@ import { useStock } from '../../movimientos/hooks/useMovimientos'
 import { desgloseCajas } from '../../movimientos/formato'
 import { erroresDelBackend } from '../../movimientos/errores'
 import { useSolicitarTransferencia } from '../hooks/useTransferencias'
-import { propsEntero, reglas, useFormulario } from '../../../shared/validacion'
+import { CANTIDAD, propsEntero, reglas, useFormulario } from '../../../shared/validacion'
 
 // Solicitud de transferencia (HU12). Queda PENDIENTE: el stock no se mueve
 // hasta que un Administrador/Supervisor la completa. Muestra el stock en
@@ -19,7 +19,7 @@ import { propsEntero, reglas, useFormulario } from '../../../shared/validacion'
 interface Props {
   herramientas: Herramienta[]
   sucursales: Sucursal[]
-  // Empleado: el origen es siempre su sucursal.
+  // Empleado y Supervisor: el origen es siempre su sucursal.
   origenFijo: number | null
 }
 
@@ -31,7 +31,7 @@ export function SolicitudForm({ herramientas, sucursales, origenFijo }: Props) {
       herramienta: v.herramienta ? null : 'Selecciona una herramienta.',
       origen: v.origen ? null : 'Selecciona la sucursal de origen.',
       destino: !v.destino ? 'Selecciona la sucursal de destino.' : v.destino === v.origen ? 'Debe ser distinta del origen.' : null,
-      cantidad: reglas.entero(v.cantidad),
+      cantidad: reglas.entero(v.cantidad, CANTIDAD),
     }),
   )
   const { herramienta: herramientaId, origen, destino, cantidad } = form.valores
@@ -110,7 +110,7 @@ export function SolicitudForm({ herramientas, sucursales, origenFijo }: Props) {
             ayuda={herramienta && unidad === 'CAJA' && cantidadNumero > 0 ? `= ${unidades} unidades` : undefined}
           >
             <Input
-              {...propsEntero()}
+              {...propsEntero(CANTIDAD.min, CANTIDAD.max)}
               value={cantidad}
               onChange={(e) => cambiar('cantidad', e.target.value)}
               onBlur={() => form.tocar('cantidad')}

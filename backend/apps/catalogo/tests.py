@@ -967,7 +967,7 @@ class EstadoHerramientaApiTests(MediaTemporal, APITestCase):
         self.assertEqual(respuesta.status_code, 400)
         self.assertIn("inactiva", respuesta.json()["herramienta"][0])
         historial = self.client.get("/api/movimientos/", {"herramienta": self.herramienta_id}).json()
-        self.assertEqual(len(historial), 1)
+        self.assertEqual(len(historial["resultados"]), 1)
         stock = self.client.get("/api/movimientos/stock/", {"herramienta": self.herramienta_id})
         self.assertEqual(stock.status_code, 200)
 
@@ -1068,3 +1068,69 @@ class EliminarHerramientaApiTests(MediaTemporal, APITestCase):
             usuario=self.admin, cantidad=1, tipo_unidad="UNIDAD", cantidad_unidades=1, estado="PENDIENTE",
         )
         self._verificar_que_no_se_borra()
+
+
+class HerramientaInactivaConLasTandasTests(MediaTemporal, APITestCase):
+    """La baja lógica (herramienta-activa) junto con lo de las tandas 1 y 2
+    de la auditoría: ingreso por lote, permisos del Supervisor y Excel."""
+
+    setUp = EstadoHerramientaApiTests.setUp
+    _entrada = EstadoHerramientaApiTests._entrada
+    _desactivar = EstadoHerramientaApiTests._desactivar
+    _url = EstadoHerramientaApiTests._url
+
+    def test_el_lote_rechaza_la_linea_de_una_inactiva_y_no_guarda_nada(self):
+        otra = HerramientaModel.objects.create(codigo="S-1", nombre="Sierra").id
+        self._desactivar()
+        respuesta = self.client.post("/api/movimientos/lote/", {"sucursal": self.central.id, "lineas": [
+            {"herramienta": otra, "tipo_unidad": "UNIDAD", "cantidad": 3},
+            {"herramienta": self.herramienta_id, "tipo_unidad": "UNIDAD", "cantidad": 3},
+        ]}, format="json")
+        self.assertEqual(respuesta.status_code, 400, respuesta.content)
+        lineas = respuesta.json()["lineas"]
+        self.assertEqual(lineas[0], {})
+        self.assertIn("inactiva", lineas[1]["herramienta"][0])
+        self.assertFalse(Movimiento.objects.exists())
+
+    def test_el_supervisor_completa_una_pendiente_de_una_herramienta_ya_desactivada(self):
+        self._entrada()
+        pendiente = self.client.post("/api/transferencias/", {
+            "herramienta": self.herramienta_id, "sucursal_origen": self.central.id,
+            "sucursal_destino": self.norte.id, "tipo_unidad": "UNIDAD", "cantidad": 2,
+        }, format="json").json()["id"]
+        self._desactivar()
+        self.client.force_authenticate(self.supervisor)
+        respuesta = self.client.post(f"/api/transferencias/{pendiente}/completar/")
+        self.assertEqual(respuesta.status_code, 200, respuesta.content)
+        self.assertEqual(
+            Movimiento.objects.filter(herramienta_id=self.herramienta_id, sucursal=self.norte).get().cantidad_unidades, 2
+        )
+
+    def test_el_supervisor_no_ajusta_una_inactiva(self):
+        self._entrada()
+        self._desactivar()
+        self.client.force_authenticate(self.supervisor)
+        respuesta = self.client.post("/api/movimientos/ajustes/", {
+            "herramienta": self.herramienta_id, "sucursal": self.central.id, "sentido": "POSITIVO",
+            "tipo_unidad": "UNIDAD", "cantidad": 1, "motivo": "Conteo",
+        }, format="json")
+        self.assertEqual(respuesta.status_code, 400, respuesta.content)
+        self.assertIn("inactiva", respuesta.json()["herramienta"][0])
+
+    def test_los_excel_de_reposicion_y_productos_para_pedir_no_la_incluyen(self):
+        import io as _io
+        from openpyxl import load_workbook
+
+        def textos(url):
+            respuesta = self.client.get(url)
+            if respuesta.status_code == 409:  # reporte vacío: no hay nada que exportar
+                return set()
+            hoja = load_workbook(_io.BytesIO(respuesta.content)).active
+            return {c for fila in hoja.iter_rows(values_only=True) for c in fila if isinstance(c, str)}
+
+        urls = ("/api/indicadores/reposicion/excel/", "/api/indicadores/productos-para-pedir/excel/")
+        for url in urls:
+            self.assertIn("T-1", textos(url), url)
+        self._desactivar()
+        for url in urls:
+            self.assertNotIn("T-1", textos(url), url)

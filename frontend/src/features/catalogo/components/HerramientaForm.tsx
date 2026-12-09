@@ -74,7 +74,7 @@ function validador(codigoOriginal: string | null, puedeCambiarCosto: boolean) {
     codigo: form.codigo === codigoOriginal ? null : reglas.codigoHerramienta(form.codigo),
     nombre: reglas.texto(form.nombre, { etiqueta: 'El nombre', requerido: true, max: 150 }),
     modelo: reglas.texto(form.modelo, { etiqueta: 'El modelo', max: 100 }),
-    unidades_por_caja: reglas.entero(form.unidades_por_caja, { vacio: 'Las unidades por caja son obligatorias.' }),
+    unidades_por_caja: reglas.entero(form.unidades_por_caja, { max: reglas.UNIDADES_POR_CAJA_MAX, vacio: 'Las unidades por caja son obligatorias.' }),
     costo_unitario: puedeCambiarCosto ? reglas.monto(form.costo_unitario) : null,
     demanda_anual: reglas.entero(form.demanda_anual, { requerido: false }),
     costo_pedido: reglas.monto(form.costo_pedido),

@@ -38,7 +38,13 @@ en el modelo:
 from dataclasses import fields, replace
 from typing import Any, Optional
 
-from apps.comun.reglas import error_codigo, error_texto, normalizar_codigo, normalizar_espacios
+from apps.comun.reglas import (
+    UNIDADES_POR_CAJA_MAXIMA,
+    error_codigo,
+    error_texto,
+    normalizar_codigo,
+    normalizar_espacios,
+)
 from apps.proveedores.domain.repositories import ProveedorRepository
 from apps.usuarios.domain.entities import Actor
 from apps.usuarios.domain.value_objects import Rol
@@ -96,6 +102,8 @@ def _validar(herramienta: Herramienta, anterior: Optional[Herramienta] = None) -
         errores["modelo"] = mensaje
     if herramienta.unidades_por_caja < 1:
         errores["unidades_por_caja"] = "Una caja debe traer al menos 1 unidad."
+    elif herramienta.unidades_por_caja > UNIDADES_POR_CAJA_MAXIMA:
+        errores["unidades_por_caja"] = f"Una caja puede traer como máximo {UNIDADES_POR_CAJA_MAXIMA} unidades."
     for campo in CAMPOS_POSITIVOS:
         valor = getattr(herramienta, campo)
         if valor is not None and valor <= 0:

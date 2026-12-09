@@ -20,11 +20,12 @@ class OrigenHistorial(str, Enum):
     COMANDOS = "COMANDOS"
 
 
-# Nombre con el que firma sus registros el comando cargar_demo (en la
-# columna del nombre de usuario; la FK al usuario queda en NULL). Los
-# registros de otros comandos van sin nombre.
+# Nombre con el que firman sus registros los comandos cargar_demo e
+# inicializar (en la columna del nombre de usuario; la FK al usuario queda
+# en NULL). Los registros de otros comandos van sin nombre.
 AUTOR_CARGAR_DEMO = "cargar_demo"
-AUTORES_DE_COMANDOS = frozenset({"", AUTOR_CARGAR_DEMO})
+AUTOR_INICIALIZAR = "inicializar"
+AUTORES_DE_COMANDOS = frozenset({"", AUTOR_CARGAR_DEMO, AUTOR_INICIALIZAR})
 
 
 # Campos que Django actualiza solo (auto_now, último login). Un UPDATE que

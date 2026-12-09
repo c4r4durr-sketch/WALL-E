@@ -12,6 +12,14 @@ export const USUARIO = { min: 3, max: 30 }
 export const TELEFONO_DIGITOS = { min: 7, max: 15 }
 export const CODIGO_MAX = 30
 export const DESCUENTO = { min: 1, max: 90 }
+// Cantidad de una entrada, salida, ajuste o transferencia (backend:
+// CANTIDAD_MAXIMA en comun/reglas.py; el tope del total en unidades, al
+// pedir en cajas, lo revisa solo el backend).
+export const CANTIDAD = { min: 1, max: 100_000 }
+export const UNIDADES_POR_CAJA_MAX = 10_000
+// Ingreso por lote (backend: LINEAS_POR_LOTE_MAXIMO y
+// REFERENCIA_LOTE_LARGO_MAXIMO).
+export const LOTE = { lineasMax: 50, referenciaMax: 100 }
 
 // Quita los espacios del inicio y del final y deja uno solo entre
 // palabras (igual que el backend antes de guardar).

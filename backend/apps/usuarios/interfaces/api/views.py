@@ -5,7 +5,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.views import TokenBlacklistView, TokenObtainPairView
 
 from ...domain.entities import Actor
 from ...domain.exceptions import (
@@ -15,6 +15,7 @@ from ...domain.exceptions import (
     UsernameDuplicadoError,
     UsuarioNoEncontradoError,
 )
+from ...infrastructure import limite_login
 from ...infrastructure.models import Sucursal
 from ...infrastructure.repositories import (
     SucursalRepositoryDjango,
@@ -31,11 +32,45 @@ from .serializers import (
 )
 
 
+class DemasiadosIntentos(APIException):
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    default_code = "demasiados_intentos"
+
+
 class CustomTokenObtainPairView(TokenObtainPairView):
-    """Login JWT. Reemplaza la vista default de SimpleJWT solo para usar
-    CustomTokenObtainPairSerializer (agrega rol/sucursal al token)."""
+    """Login JWT. Reemplaza la vista default de SimpleJWT para usar
+    CustomTokenObtainPairSerializer (agrega rol/sucursal al token) y para
+    limitar los intentos fallidos (infrastructure/limite_login.py): tras 5
+    fallidos seguidos, 429 durante 5 minutos."""
 
     serializer_class = CustomTokenObtainPairSerializer
+
+    def post(self, request, *args, **kwargs):
+        username = str(request.data.get("username", ""))
+        ip = limite_login.ip_de(request)
+        if limite_login.esta_bloqueado(username, ip):
+            minutos = limite_login.BLOQUEO_SEGUNDOS // 60
+            raise DemasiadosIntentos(
+                f"Demasiados intentos fallidos. Espera {minutos} minutos e intenta de nuevo."
+            )
+        respuesta = super().post(request, *args, **kwargs)
+        if respuesta.status_code == status.HTTP_200_OK:
+            limite_login.reiniciar(username, ip)
+        return respuesta
+
+    def handle_exception(self, exc):
+        # Credenciales incorrectas (401): cuenta como intento fallido.
+        respuesta = super().handle_exception(exc)
+        if respuesta.status_code == status.HTTP_401_UNAUTHORIZED:
+            limite_login.registrar_fallo(str(self.request.data.get("username", "")), limite_login.ip_de(self.request))
+        return respuesta
+
+
+class LogoutView(TokenBlacklistView):
+    """POST /api/token/logout/ {"refresh": "..."}: cierra la sesión en el
+    servidor poniendo el refresh token en la lista negra (HU2). Desde ahí
+    ya no sirve para renovar el acceso; el access token vigente vence solo
+    (dura 30 minutos)."""
 
 
 class SucursalViewSet(viewsets.ReadOnlyModelViewSet):

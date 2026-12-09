@@ -5,6 +5,8 @@ import { ProtectedRoute } from '../features/auth/components/ProtectedRoute'
 import { RequireRol } from '../features/auth/components/RequireRol'
 import { Rol } from '../shared/types/roles'
 import { AppLayout } from './layout/AppLayout'
+import { ErrorDeRuta } from './paginas/ErrorDeRuta'
+import { PaginaNoEncontrada } from './paginas/PaginaNoEncontrada'
 
 // Cada pantalla se descarga recién cuando se abre su ruta (un archivo JS
 // por página): el paquete inicial solo trae el login, la barra lateral y
@@ -16,6 +18,7 @@ function perezosa<K extends string>(cargar: () => Promise<Record<K, ComponentTyp
 
 const CatalogoPage = perezosa(() => import('../features/catalogo/pages/CatalogoPage'), 'CatalogoPage')
 const MovimientosPage = perezosa(() => import('../features/movimientos/pages/MovimientosPage'), 'MovimientosPage')
+const IngresoLotePage = perezosa(() => import('../features/movimientos/pages/IngresoLotePage'), 'IngresoLotePage')
 const TransferenciasPage = perezosa(() => import('../features/transferencias/pages/TransferenciasPage'), 'TransferenciasPage')
 const DashboardPage = perezosa(() => import('../features/dashboard/pages/DashboardPage'), 'DashboardPage')
 const IndicadoresPage = perezosa(() => import('../features/dashboard/pages/IndicadoresPage'), 'IndicadoresPage')
@@ -44,11 +47,14 @@ const HistorialPage = perezosa(() => import('../features/auditoria/pages/Histori
 // /usuarios/nuevo además exigen rol ADMINISTRADOR, y /cierre-diario,
 // /antiguedad, /reportes e /historial ADMINISTRADOR o SUPERVISOR, vía RequireRol (el backend aplica
 // la misma regla). La barra lateral (layout/navegacion.ts) oculta lo que
-// cada rol no puede abrir.
+// cada rol no puede abrir. Una ruta que no existe muestra la página 404
+// dentro del marco; si una pantalla falla al cargarse, ErrorDeRuta (en
+// español, en vez de la pantalla por defecto de React Router).
 export const router = createBrowserRouter([
-  { path: '/login', element: <LoginPage /> },
+  { path: '/login', element: <LoginPage />, errorElement: <ErrorDeRuta /> },
   {
     element: <ProtectedRoute />,
+    errorElement: <ErrorDeRuta />,
     children: [
       {
         element: <AppLayout />,
@@ -57,6 +63,7 @@ export const router = createBrowserRouter([
           { path: '/catalogo', element: <CatalogoPage /> },
           { path: '/proveedores', element: <ProveedoresPage /> },
           { path: '/movimientos', element: <MovimientosPage /> },
+          { path: '/movimientos/lote', element: <IngresoLotePage /> },
           { path: '/transferencias', element: <TransferenciasPage /> },
           { path: '/promociones', element: <PromocionesPage /> },
           { path: '/indicadores', element: <IndicadoresPage /> },
@@ -79,6 +86,7 @@ export const router = createBrowserRouter([
               { path: '/usuarios/nuevo', element: <CrearUsuarioPage /> },
             ],
           },
+          { path: '*', element: <PaginaNoEncontrada /> },
         ],
       },
     ],

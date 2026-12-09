@@ -7,10 +7,12 @@ Django. La validación de stock, el bloqueo y el registro de movimientos NO
 se reimplementan acá: se reutilizan los use cases de movimientos.
 
 Flujo:
-  1. SOLICITAR (cualquier rol; un Empleado solo desde su sucursal; no de
-     una herramienta inactiva): queda PENDIENTE. Se valida que haya stock en origen en ese momento, pero el
+  1. SOLICITAR (cualquier rol; Empleado y Supervisor solo desde su
+     sucursal, el Administrador desde cualquiera; no de una herramienta
+     inactiva): queda PENDIENTE. Se valida que haya stock en origen en ese momento, pero el
      stock todavía no se mueve.
-  2. COMPLETAR (Administrador/Supervisor): se registran en una sola
+  2. COMPLETAR (Administrador/Supervisor; un Supervisor nunca completa
+     una transferencia que pidió él mismo): se registran en una sola
      operación la salida en origen y la entrada en destino. El stock se
      vuelve a validar con bloqueo: si ya no alcanza (hubo ventas desde la
      solicitud), no se mueve nada.
@@ -23,8 +25,11 @@ from datetime import datetime
 from typing import Optional
 
 from apps.catalogo.domain.repositories import HerramientaRepository
+from apps.comun.paginacion import TAMANO_PAGINA, Pagina, normalizar
+from apps.comun.reglas import UNIDADES_MAXIMAS_POR_OPERACION
 from apps.indicadores.domain.formulas import cajas_a_unidades
 from apps.movimientos.domain.exceptions import (
+    CantidadExcesivaError,
     HerramientaInactivaError,
     HerramientaInexistenteError,
     StockInsuficienteError,
@@ -34,6 +39,7 @@ from apps.movimientos.domain.exceptions import (
 from apps.movimientos.domain.repositories import MovimientoRepository
 from apps.movimientos.domain.value_objects import TipoUnidad
 from apps.movimientos.use_cases.registrar_movimiento import (
+    ROLES_CON_SUCURSAL_FIJA,
     registrar_movimientos_de_transferencia,
     stock_disponible,
 )
@@ -43,6 +49,7 @@ from apps.usuarios.domain.value_objects import Rol
 
 from ..domain.entities import Transferencia
 from ..domain.exceptions import (
+    AutoaprobacionNoPermitidaError,
     MismaSucursalError,
     MotivoRechazoObligatorioError,
     ResolucionNoPermitidaError,
@@ -53,6 +60,8 @@ from ..domain.repositories import TransferenciaRepository
 from ..domain.value_objects import EstadoTransferencia
 
 ROLES_QUE_RESUELVEN = frozenset({Rol.ADMINISTRADOR, Rol.SUPERVISOR})
+# ROLES_CON_SUCURSAL_FIJA (de movimientos): solo piden que salga
+# mercadería de su sucursal.
 
 
 def solicitar_transferencia(
@@ -82,8 +91,9 @@ def solicitar_transferencia(
         if sucursal is None or not sucursal.activa:
             raise SucursalInvalidaError(sucursal_id)
 
-    # Un Empleado solo puede pedir que salga mercadería de SU sucursal.
-    if Rol(actor.rol) == Rol.EMPLEADO and actor.sucursal_id != sucursal_origen_id:
+    # Empleado y Supervisor solo pueden pedir que salga mercadería de SU
+    # sucursal: el stock de la otra no lo comprometen ellos.
+    if Rol(actor.rol) in ROLES_CON_SUCURSAL_FIJA and actor.sucursal_id != sucursal_origen_id:
         raise SucursalNoPermitidaError(sucursal_origen_id)
 
     tipo_unidad = TipoUnidad(tipo_unidad)
@@ -92,6 +102,8 @@ def solicitar_transferencia(
         if tipo_unidad == TipoUnidad.CAJA
         else cantidad
     )
+    if unidades > UNIDADES_MAXIMAS_POR_OPERACION:
+        raise CantidadExcesivaError(UNIDADES_MAXIMAS_POR_OPERACION)
     # Validación temprana (sin bloqueo): avisar ya si no alcanza. La
     # definitiva, con bloqueo, se hace al completar.
     disponible = stock_disponible(movimientos, herramienta_id, sucursal_origen_id)
@@ -136,6 +148,10 @@ def completar_transferencia(
     """Quien llama debe envolverlo en UNA transacción: bloquear la
     transferencia, mover el stock y marcarla COMPLETADA van juntos."""
     transferencia = _pendiente_para_resolver(transferencias, actor, transferencia_id)
+    # Quien pide no se aprueba a sí mismo (sí puede rechazarla, que
+    # equivale a cancelar su propio pedido).
+    if Rol(actor.rol) == Rol.SUPERVISOR and transferencia.usuario_id == actor.usuario_id:
+        raise AutoaprobacionNoPermitidaError()
     salida, entrada = registrar_movimientos_de_transferencia(
         movimientos, herramientas, sucursales, actor,
         transferencia.herramienta_id,
@@ -177,9 +193,19 @@ def rechazar_transferencia(
 
 
 def listar_transferencias(
-    transferencias: TransferenciaRepository, estado: Optional[EstadoTransferencia] = None
-) -> list[Transferencia]:
-    return transferencias.listar(estado)
+    transferencias: TransferenciaRepository,
+    estado: Optional[EstadoTransferencia] = None,
+    pagina: int = 1,
+    tamano: int = TAMANO_PAGINA,
+) -> Pagina[Transferencia]:
+    """Una página, de la más reciente a la más antigua (N° 19)."""
+    pagina, tamano, desde = normalizar(pagina, tamano)
+    return Pagina(
+        total=transferencias.contar(estado),
+        pagina=pagina,
+        tamano=tamano,
+        resultados=tuple(transferencias.listar(estado, desde=desde, limite=tamano)),
+    )
 
 
 def obtener_transferencia(transferencias: TransferenciaRepository, transferencia_id: int) -> Transferencia:

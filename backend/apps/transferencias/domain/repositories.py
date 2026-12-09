@@ -24,8 +24,15 @@ class TransferenciaRepository(ABC):
         ...
 
     @abstractmethod
-    def listar(self, estado: Optional[EstadoTransferencia] = None) -> list[Transferencia]:
-        """De la más reciente a la más antigua, con filtro opcional."""
+    def listar(
+        self, estado: Optional[EstadoTransferencia] = None, desde: int = 0, limite: Optional[int] = None
+    ) -> list[Transferencia]:
+        """De la más reciente a la más antigua, con filtro opcional.
+        `desde`/`limite`: la porción que se pide (para paginar)."""
+        ...
+
+    @abstractmethod
+    def contar(self, estado: Optional[EstadoTransferencia] = None) -> int:
         ...
 
     @abstractmethod

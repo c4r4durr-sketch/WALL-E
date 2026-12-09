@@ -1,25 +1,25 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeftRight } from 'lucide-react'
-import { Aviso, Card, Cargando, EmptyState, Field, PageHeader, ProductImage, Select, Skeleton, StatCard, clasesBoton } from '../../../components/ui'
+import { ArrowLeftRight, PackagePlus } from 'lucide-react'
+import { Aviso, Button, Card, Cargando, EmptyState, Field, PageHeader, ProductImage, Select, Skeleton, StatCard, clasesBoton } from '../../../components/ui'
 import { getSession } from '../../auth/session'
 import { useHerramientas } from '../../catalogo/hooks/useHerramientas'
 import { useSucursales } from '../../usuarios/hooks/useSucursales'
-import { Rol } from '../../../shared/types/roles'
 import { MovimientoForm } from '../components/MovimientoForm'
 import { HistorialMovimientos } from '../components/HistorialMovimientos'
 import { AjusteForm } from '../components/AjusteForm'
 import { useStock } from '../hooks/useMovimientos'
 import { desgloseCajas } from '../formato'
-import { puedeAjustarStock } from '../permisos'
+import { puedeAjustarStock, sucursalDelHistorial, sucursalFijaDeAjuste, sucursalFijaDeMovimiento } from '../permisos'
 import type { Herramienta } from '../../catalogo/api/catalogoApi'
 
 // Entradas y salidas de inventario (HU9) + historial y stock por
 // herramienta (HU11). Todos los roles registran entradas/salidas; nadie
 // edita ni borra un movimiento: un error se corrige con un ajuste, en una
-// sección aparte visible solo para Administrador/Supervisor. Una
-// herramienta inactiva se puede elegir (aparte) solo para ver su stock e
-// historial: no se registran movimientos con ella.
+// sección aparte visible solo para Administrador/Supervisor. Lo que llega en
+// un pedido se carga junto en "Ingreso por lote" (HU10, /movimientos/lote).
+// Una herramienta inactiva se puede elegir (aparte) solo para ver su stock
+// e historial: no se registran movimientos con ella.
 
 function StockPorSucursal({ herramienta }: { herramienta: Herramienta }) {
   const { data: stock, isLoading } = useStock(herramienta.id)
@@ -49,15 +49,19 @@ function StockPorSucursal({ herramienta }: { herramienta: Herramienta }) {
 
 export function MovimientosPage() {
   const session = getSession()
-  const { data: herramientas, isLoading } = useHerramientas()
-  const { data: sucursales } = useSucursales()
+  const catalogo = useHerramientas()
+  const { data: herramientas, isLoading } = catalogo
+  const listaSucursales = useSucursales()
+  const { data: sucursales } = listaSucursales
   const [herramientaId, setHerramientaId] = useState<number | null>(null)
 
   const herramienta = herramientas?.find((h) => h.id === herramientaId) ?? null
   const activas = herramientas?.filter((h) => h.activa) ?? []
   const inactivas = herramientas?.filter((h) => !h.activa) ?? []
-  const sucursalFija = session?.rol === Rol.EMPLEADO ? session.sucursal_id : null
+  const sucursalFija = session ? sucursalFijaDeMovimiento(session.rol, session.sucursal_id) : null
   const puedeAjustar = session ? puedeAjustarStock(session.rol) : false
+  const sucursalAjuste = session ? sucursalFijaDeAjuste(session.rol, session.sucursal_id) : null
+  const sucursalHistorial = session ? sucursalDelHistorial(session.rol, session.sucursal_id) : null
 
   return (
     <>
@@ -65,7 +69,26 @@ export function MovimientosPage() {
         migas={['Inventario', 'Movimientos']}
         titulo="Movimientos"
         subtitulo="Entradas y salidas por herramienta, con su stock en cada sucursal."
+        acciones={
+          <Link to="/movimientos/lote" className={clasesBoton()}>
+            <PackagePlus size={16} aria-hidden />
+            Ingreso por lote
+          </Link>
+        }
       />
+
+      {/* N° 22: sin esto, un fallo dejaba el select vacío (o la página sin
+          formulario, si fallaban las sucursales) sin explicación. */}
+      {catalogo.isError && (
+        <Aviso tono="error" accion={<Button tamano="sm" onClick={() => catalogo.refetch()}>Reintentar</Button>}>
+          No se pudo cargar el catálogo de herramientas.
+        </Aviso>
+      )}
+      {listaSucursales.isError && (
+        <Aviso tono="error" accion={<Button tamano="sm" onClick={() => listaSucursales.refetch()}>Reintentar</Button>}>
+          No se pudieron cargar las sucursales.
+        </Aviso>
+      )}
 
       <Card className="flex items-center gap-5">
         {herramienta ? (
@@ -123,7 +146,7 @@ export function MovimientosPage() {
               <>
                 {/* key: al cambiar de herramienta el formulario arranca limpio */}
                 <MovimientoForm key={herramienta.id} herramienta={herramienta} sucursales={sucursales} sucursalFija={sucursalFija} />
-                {puedeAjustar && <AjusteForm key={`ajuste-${herramienta.id}`} herramienta={herramienta} sucursales={sucursales} />}
+                {puedeAjustar && <AjusteForm key={`ajuste-${herramienta.id}`} herramienta={herramienta} sucursales={sucursales} sucursalFija={sucursalAjuste} />}
               </>
             ) : (
               <Aviso tono="info">
@@ -134,7 +157,7 @@ export function MovimientosPage() {
           </div>
           <div className="space-y-5">
             <StockPorSucursal herramienta={herramienta} />
-            <HistorialMovimientos herramienta={herramienta} sucursales={sucursales} />
+            <HistorialMovimientos key={herramienta.id} herramienta={herramienta} sucursales={sucursales} soloSucursal={sucursalHistorial} />
           </div>
         </div>
       )}

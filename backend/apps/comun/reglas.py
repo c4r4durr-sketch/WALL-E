@@ -36,6 +36,19 @@ _TELEFONO_VALIDO = re.compile(r"\+?[\d -]+")
 CODIGO_LARGO_MAXIMO = 30
 _CODIGO_VALIDO = re.compile(r"[A-Z0-9]+(?:-[A-Z0-9]+)*")
 
+# Cantidades de una operación (entrada, salida, ajuste, transferencia). Un
+# tope razonable para un mostrador: sin él, un número enorme desbordaba el
+# entero de PostgreSQL y la API respondía 500. CANTIDAD_MAXIMA vale para lo
+# que se escribe (unidades o cajas); UNIDADES_MAXIMAS_POR_OPERACION, para
+# el total ya convertido a unidades (cajas x unidades por caja).
+CANTIDAD_MAXIMA = 100_000
+UNIDADES_MAXIMAS_POR_OPERACION = 1_000_000
+UNIDADES_POR_CAJA_MAXIMA = 10_000
+# Ingreso por lote (HU10): líneas por lote y largo de la referencia
+# (número de factura o guía del proveedor).
+LINEAS_POR_LOTE_MAXIMO = 50
+REFERENCIA_LOTE_LARGO_MAXIMO = 100
+
 # Textos libres (motivos, observaciones).
 TEXTO_LARGO_MAXIMO = 255
 

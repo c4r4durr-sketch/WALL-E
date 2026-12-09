@@ -5,6 +5,7 @@ from rest_framework import serializers
 from rest_framework.fields import SkipField
 
 from apps.comun.campos import EnteroEstricto, Monto
+from apps.comun.reglas import UNIDADES_POR_CAJA_MAXIMA
 
 from ...domain.entities import ImagenProducto
 
@@ -52,7 +53,7 @@ class HerramientaSerializer(serializers.Serializer):
     modelo = serializers.CharField(max_length=100, allow_blank=True, required=False, default="")
     # Enteros sin decimales y montos mayores que 0 con hasta 2 decimales
     # (apps/comun/campos.py). Los datos de EOQ son opcionales (null).
-    unidades_por_caja = EnteroEstricto(min_value=1, required=False, default=1)
+    unidades_por_caja = EnteroEstricto(min_value=1, max_value=UNIDADES_POR_CAJA_MAXIMA, required=False, default=1)
     demanda_anual = EnteroEstricto(min_value=1, required=False, allow_null=True, default=None)
     costo_pedido = Monto(required=False, allow_null=True, default=None)
     costo_almacenamiento_unitario = Monto(required=False, allow_null=True, default=None)

@@ -358,9 +358,12 @@ class CuentasApiTests(APITestCase):
         self._restablecer(self.empleado)
         filas = HistorialModificacion.objects.filter(tabla_afectada="usuarios.Usuario")
         self.assertTrue(filas.exists())
+        self.empleado.refresh_from_db()
         for fila in filas:
-            self.assertNotIn("password", fila.datos_anteriores or {})
-            self.assertNotIn("password", fila.datos_nuevos or {})
+            for foto in (fila.datos_anteriores or {}, fila.datos_nuevos or {}):
+                # Solo la marca del cambio, nunca el hash.
+                self.assertIn(foto.get("password"), (None, "(oculta)", "(cambiada)"))
+                self.assertNotIn(self.empleado.password, str(foto))
 
     def test_desactivar_cuenta_impide_el_login(self):
         respuesta = self.client.patch(self._url(self.empleado), {"is_active": False}, format="json")
@@ -393,10 +396,11 @@ class CuentasApiTests(APITestCase):
 
 class TodasLasVistasExigenSesionTests(APITestCase):
     """Revisión de seguridad: sin token, toda ruta de /api/ responde 401
-    para cualquier método. Las únicas públicas son el login y la
-    renovación del token (y la documentación, solo con DEBUG)."""
+    para cualquier método. Las únicas públicas son el login, la
+    renovación y el cierre de sesión del token (que exigen el refresh token
+    en el cuerpo) y la documentación, solo con DEBUG."""
 
-    PUBLICAS = {"api/token/", "api/token/refresh/", "api/schema/", "api/docs/"}
+    PUBLICAS = {"api/token/", "api/token/refresh/", "api/token/logout/", "api/schema/", "api/docs/"}
 
     def _rutas(self, patrones, prefijo=""):
         for patron in patrones:
@@ -505,3 +509,111 @@ class ValidacionCuentasApiTests(APITestCase):
         respuesta = self.client.post(f"{URL_USUARIOS}{cuenta.id}/restablecer-password/",
                                      {"password": "ClaveNueva789"}, format="json")
         self.assertIn("símbolo", self._error(respuesta, "password"))
+
+
+class SesionJWTTests(APITestCase):
+    """HU1/HU2: el login devuelve rol y sucursal; cerrar sesión pone el
+    refresh token en la lista negra; tras 5 intentos fallidos, 429."""
+
+    PASSWORD = "Clave-Segura-123!"
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()  # el contador de intentos vive en la caché
+        self.sucursal = Sucursal.objects.create(nombre="Central")
+        Usuario.objects.create_user("emp", password=self.PASSWORD, rol="EMPLEADO", sucursal=self.sucursal)
+
+    def _login(self, password=None, username="emp"):
+        return self.client.post("/api/token/", {"username": username, "password": password or self.PASSWORD},
+                                format="json")
+
+    def test_login_devuelve_rol_y_sucursal_en_el_token(self):
+        import jwt
+
+        respuesta = self._login()
+        self.assertEqual(respuesta.status_code, 200)
+        claims = jwt.decode(respuesta.json()["access"], options={"verify_signature": False})
+        self.assertEqual((claims["rol"], claims["sucursal_id"], claims["sucursal_nombre"]),
+                         ("EMPLEADO", self.sucursal.id, "Central"))
+
+    def test_logout_invalida_el_refresh(self):
+        refresh = self._login().json()["refresh"]
+        self.assertEqual(self.client.post("/api/token/refresh/", {"refresh": refresh}, format="json").status_code, 200)
+        self.assertEqual(self.client.post("/api/token/logout/", {"refresh": refresh}, format="json").status_code, 200)
+        self.assertEqual(self.client.post("/api/token/refresh/", {"refresh": refresh}, format="json").status_code, 401)
+
+    def test_logout_con_token_invalido_es_401(self):
+        self.assertEqual(self.client.post("/api/token/logout/", {"refresh": "basura"}, format="json").status_code, 401)
+
+    def test_cinco_fallidos_bloquean_aunque_la_clave_sea_correcta(self):
+        for _ in range(5):
+            self.assertEqual(self._login(password="mala").status_code, 401)
+        respuesta = self._login()
+        self.assertEqual(respuesta.status_code, 429)
+        self.assertIn("Demasiados intentos", respuesta.json()["detail"])
+
+    def test_el_bloqueo_es_por_usuario(self):
+        for _ in range(5):
+            self._login(password="mala")
+        Usuario.objects.create_user("otro", password=self.PASSWORD, rol="EMPLEADO", sucursal=self.sucursal)
+        self.assertEqual(self._login(username="otro").status_code, 200)
+
+    def test_un_login_correcto_reinicia_el_contador(self):
+        for _ in range(4):
+            self._login(password="mala")
+        self.assertEqual(self._login().status_code, 200)
+        for _ in range(4):
+            self._login(password="mala")
+        self.assertEqual(self._login().status_code, 200)
+
+    def test_el_bloqueo_vence(self):
+        from django.core.cache import cache
+
+        for _ in range(5):
+            self._login(password="mala")
+        self.assertEqual(self._login().status_code, 429)
+        cache.clear()  # equivale a que pasen los 5 minutos
+        self.assertEqual(self._login().status_code, 200)
+
+
+class AdminDjangoTests(APITestCase):
+    """/admin/: la contraseña nunca se ve ni se edita como texto, y
+    herramientas e historial de costos son de solo lectura (el costo solo
+    cambia por la API, que deja su fila en el historial de costos)."""
+
+    def setUp(self):
+        from django.test import Client
+
+        self.sucursal = Sucursal.objects.create(nombre="Central")
+        self.root = Usuario.objects.create_superuser("root", password="x", rol="ADMINISTRADOR")
+        self.emp = Usuario.objects.create_user("emp", password="x", rol="EMPLEADO", sucursal=self.sucursal)
+        self.web = Client()
+        self.web.force_login(self.root)
+
+    def test_la_password_no_es_un_campo_de_texto(self):
+        html = self.web.get(f"/admin/usuarios/usuario/{self.emp.id}/change/").content.decode()
+        self.assertNotRegex(html, r'<input[^>]*name="password"')
+        self.assertIn("rol", html)
+        self.assertIn('href="../password/"', html)  # el formulario propio de cambio
+
+    def test_cambiar_password_desde_el_admin_la_guarda_cifrada(self):
+        respuesta = self.web.post(f"/admin/usuarios/usuario/{self.emp.id}/password/",
+                                  {"password1": "Nueva-Clave-2026!", "password2": "Nueva-Clave-2026!"})
+        self.assertEqual(respuesta.status_code, 302)
+        self.emp.refresh_from_db()
+        self.assertNotIn("Nueva-Clave-2026!", self.emp.password)
+        self.assertTrue(self.emp.check_password("Nueva-Clave-2026!"))
+
+    def test_herramientas_e_historial_de_costos_son_de_solo_lectura(self):
+        from apps.catalogo.infrastructure.models import Herramienta
+
+        herramienta = Herramienta.objects.create(codigo="A-1", nombre="A", costo_unitario=10)
+        self.assertEqual(self.web.get("/admin/catalogo/herramienta/add/").status_code, 403)
+        html = self.web.get(f"/admin/catalogo/herramienta/{herramienta.id}/change/").content.decode()
+        self.assertNotRegex(html, r'<input[^>]*name="costo_unitario"')
+        self.web.post(f"/admin/catalogo/herramienta/{herramienta.id}/change/", {"costo_unitario": "99"})
+        herramienta.refresh_from_db()
+        self.assertEqual(herramienta.costo_unitario, 10)
+        self.assertEqual(self.web.get("/admin/catalogo/historialcosto/").status_code, 200)
+        self.assertEqual(self.web.get("/admin/catalogo/historialcosto/add/").status_code, 403)

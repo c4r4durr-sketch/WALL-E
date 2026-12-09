@@ -31,7 +31,7 @@ httpClient.interceptors.request.use((config) => {
 
 // Endpoints de auth: un 401 acá significa credenciales o refresh inválidos,
 // no un access vencido, así que nunca se intenta renovar sobre ellos.
-const RUTAS_SIN_REFRESH = ['/token/', '/token/refresh/']
+const RUTAS_SIN_REFRESH = ['/token/', '/token/refresh/', '/token/logout/']
 
 // Refresh en curso, compartido: si varias peticiones reciben 401 a la vez,
 // todas esperan el MISMO refresh en vez de disparar uno cada una.

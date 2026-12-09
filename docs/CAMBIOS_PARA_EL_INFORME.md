@@ -84,10 +84,11 @@
      las que ya lo tenían lo conservan;
    - cada herramienta tiene **un** proveedor (opcional), no varios.
 
-9. **HU15 está completa.** Cumple sus tres criterios (S y H por
-   herramienta, no negativos, "datos faltantes" si no están). El "falta un
-   registro detallado de gastos (flete, aduana)" del backlog no es un
-   criterio. Marcarla como Hecha, o agregar un CA4 si se quiere el desglose.
+9. **HU15 está completa** (decidido el 05/12/2026, ya marcada como Hecha
+   en el backlog). Cumple sus tres criterios (S y H por herramienta, no
+   negativos, "datos faltantes" si no están). El desglose de gastos de
+   importación (flete, aduana) **queda fuera del alcance**: no es un
+   criterio de la historia. Si se quisiera, sería una historia nueva.
 
 10. **Cuentas de usuario (HU3/HU4/HU5, tabla 8).** Comportamiento a
     documentar:
@@ -214,6 +215,15 @@
     y totales) ya se cumplían; se agregó CA3: un reporte vacío no genera
     archivo (el endpoint responde 409 con el aviso y el botón lo muestra
     sin descargar).
+    **Completada el 05/12/2026** (CA1, «cada reporte»): se agregaron
+    `GET /api/indicadores/productos-para-pedir/excel/?sucursal=`,
+    `GET /api/indicadores/reposicion/excel/` y
+    `GET /api/auditoria/historial/excel/` (mismos filtros que la pantalla;
+    hasta 5.000 filas, las más recientes, y el encabezado avisa si se
+    cortó; en una edición, solo los campos que cambiaron, con su valor
+    antes y después; la contraseña nunca aparece). El armado del .xlsx
+    pasó a `apps/comun/excel.py`, compartido por indicadores y auditoría.
+    Con esto las 27 historias quedan hechas.
 21. **Datos de ejemplo (`manage.py cargar_demo`).** **Base de datos:** sin
     cambios de estructura; solo carga datos. Con `--reiniciar` borra las
     filas de `herramientas` (y sus fotos), `movimientos`, `transferencias`,
@@ -362,3 +372,29 @@
     para el informe:** registrar una ENTRADA no cambia el EOQ (depende de
     las ventas y de S y H); solo sube el stock, y con eso puede quitar la
     herramienta de la lista para pedir.
+
+29. **HU10, ingreso de mercadería por lote.** **Base de datos:** sin
+    cambios (cada línea es un movimiento ENTRADA normal en `movimientos`).
+    **API:** `POST /api/movimientos/lote/` con la sucursal, una referencia
+    opcional (factura o guía del proveedor, hasta 100 caracteres) y de 1 a
+    50 líneas (herramienta, unidad o caja, cantidad). **Pantalla:**
+    `/movimientos/lote` («Ingreso por lote», botón en Movimientos), con
+    filas que se agregan y se quitan y el total de unidades. Cumple los
+    tres criterios: varias herramientas en un formulario (CA1); todo en
+    **una transacción**: si una línea es inválida no se registra ninguna y
+    el error se muestra en su fila (CA2); cada línea queda como una entrada
+    en el historial, con el motivo «Ingreso por lote: <referencia>» (CA3).
+    Decisiones: mismas reglas que una entrada suelta (conversión de cajas,
+    tope de 100.000 por línea y 1.000.000 unidades; el Empleado y el
+    Supervisor solo en su sucursal); una herramienta no puede repetirse en
+    el mismo lote (se suma en una fila). La HU dice «como administrador»,
+    pero cualquier rol que registra entradas puede usarlo, igual que HU9.
+
+30. **Permisos del Supervisor por sucursal (tabla de roles).** Tras la
+    auditoría previa al tribunal, el Supervisor opera **solo en su
+    sucursal**, igual que el Empleado: entradas, salidas, ingresos por
+    lote (HU9/HU10) y ajustes (HU27); solo solicita transferencias desde
+    su sucursal y no completa una transferencia que pidió él (HU12). El
+    Administrador opera en todas. Actualizar la tabla de roles y los
+    criterios que digan otra cosa. **Base de datos:** sin cambios.
+

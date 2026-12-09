@@ -12,13 +12,18 @@ from apps.usuarios.infrastructure.repositories import SucursalRepositoryDjango
 
 from ...domain.exceptions import (
     AjusteNoPermitidoError,
+    CantidadExcesivaError,
     HerramientaInactivaError,
     HerramientaInexistenteError,
+    LoteDemasiadoGrandeError,
+    LoteInvalidoError,
+    LoteVacioError,
     MotivoObligatorioError,
     StockInsuficienteError,
     SucursalInvalidaError,
     SucursalNoPermitidaError,
 )
+from ...domain.entities import LineaLote
 from ...domain.value_objects import TipoMovimiento
 from ...infrastructure.repositories import MovimientoRepositoryDjango
 from ...use_cases import registrar_movimiento as casos
@@ -26,9 +31,12 @@ from .serializers import (
     FiltroMovimientosSerializer,
     FiltroStockSerializer,
     MovimientoSerializer,
+    PaginaMovimientosSerializer,
     RegistrarAjusteSerializer,
+    RegistrarLoteSerializer,
     RegistrarMovimientoSerializer,
     StockEnSucursalSerializer,
+    mensaje_cantidad_excesiva,
 )
 
 
@@ -55,22 +63,30 @@ class MovimientoViewSet(viewsets.ViewSet):
         self.herramientas = HerramientaRepositoryDjango()
         self.sucursales = SucursalRepositoryDjango()
 
-    @extend_schema(parameters=[FiltroMovimientosSerializer])
+    @extend_schema(parameters=[FiltroMovimientosSerializer], responses=PaginaMovimientosSerializer)
     def list(self, request):
-        """Historial, del más reciente al más antiguo. Filtros opcionales:
-        ?herramienta=<id>&sucursal=<id>."""
+        """Historial, del más reciente al más antiguo, paginado
+        ({total, pagina, paginas, tamano, resultados}). Filtros opcionales:
+        ?herramienta=<id>&sucursal=<id>&pagina=<n>&tamano=<hasta 100>."""
         filtro = FiltroMovimientosSerializer(data=request.query_params)
         filtro.is_valid(raise_exception=True)
-        movimientos = casos.historial(
-            self.movimientos,
-            herramienta_id=filtro.validated_data.get("herramienta"),
-            sucursal_id=filtro.validated_data.get("sucursal"),
-        )
-        return Response(MovimientoSerializer(movimientos, many=True).data)
+        try:
+            movimientos = casos.historial(
+                self.movimientos,
+                self._actor(request),
+                herramienta_id=filtro.validated_data.get("herramienta"),
+                sucursal_id=filtro.validated_data.get("sucursal"),
+                pagina=filtro.validated_data["pagina"],
+                tamano=filtro.validated_data["tamano"],
+            )
+        except SucursalNoPermitidaError:
+            raise PermissionDenied("Solo puedes ver los movimientos de tu sucursal.")
+        return Response(PaginaMovimientosSerializer(movimientos).data)
 
     def retrieve(self, request, pk=None):
         movimiento = self.movimientos.obtener_por_id(int(pk))
-        if movimiento is None:
+        # Un movimiento de otra sucursal, para el Empleado, es como si no existiera.
+        if movimiento is None or not casos.puede_ver(self._actor(request), movimiento):
             raise NotFound("No existe ese movimiento.")
         return Response(MovimientoSerializer(movimiento).data)
 
@@ -101,6 +117,8 @@ class MovimientoViewSet(viewsets.ViewSet):
             raise PermissionDenied("Solo un Administrador o Supervisor puede registrar ajustes de stock.")
         except MotivoObligatorioError:
             raise ValidationError({"motivo": ["Indica el motivo del ajuste."]})
+        except CantidadExcesivaError as error:
+            raise ValidationError({"cantidad": [mensaje_cantidad_excesiva(error.maximo)]})
         except StockInsuficienteError as error:
             raise ValidationError({
                 "cantidad": [
@@ -137,6 +155,42 @@ class MovimientoViewSet(viewsets.ViewSet):
             self._actor(request), datos["herramienta"], datos["sucursal"],
             datos["sentido"] == "POSITIVO", datos["tipo_unidad"], datos["cantidad"], datos["motivo"],
         )
+
+    @extend_schema(request=RegistrarLoteSerializer, responses={201: MovimientoSerializer(many=True)})
+    @action(detail=False, methods=["post"])
+    def lote(self, request):
+        """POST /api/movimientos/lote/ — ingreso de mercadería por lote
+        (HU10): varias entradas de una sucursal en UNA transacción. Si una
+        línea tiene error, no se guarda ninguna y el error vuelve en su
+        posición de `lineas`. Mismos permisos que una entrada."""
+        entrada = RegistrarLoteSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        datos = entrada.validated_data
+        lineas = [
+            LineaLote(herramienta_id=l["herramienta"], tipo_unidad=l["tipo_unidad"], cantidad=l["cantidad"])
+            for l in datos["lineas"]
+        ]
+        try:
+            with transaction.atomic():
+                registrados = casos.registrar_lote_de_entradas(
+                    self.movimientos, self.herramientas, self.sucursales, self._actor(request),
+                    datos["sucursal"], lineas, datos["referencia"],
+                )
+        except LoteInvalidoError as error:
+            raise ValidationError({"lineas": [{campo: [m] for campo, m in e.items()} for e in error.errores]})
+        except LoteVacioError:
+            raise ValidationError({"lineas": ["Agrega al menos una línea."]})
+        except LoteDemasiadoGrandeError as error:
+            raise ValidationError({"lineas": [f"Un lote puede tener como máximo {error.maximo} líneas."]})
+        except SucursalInvalidaError:
+            raise ValidationError({"sucursal": ["La sucursal no existe o está inactiva."]})
+        except SucursalNoPermitidaError:
+            raise PermissionDenied("Solo puedes registrar movimientos en tu sucursal.")
+        except (HerramientaInexistenteError, CantidadExcesivaError):
+            # Ya revisado línea por línea; solo pasaría si el catálogo cambió
+            # entre la revisión y el registro.
+            raise ValidationError({"lineas": ["El catálogo cambió mientras se registraba. Revisa y vuelve a intentar."]})
+        return Response(MovimientoSerializer(registrados, many=True).data, status=status.HTTP_201_CREATED)
 
     @extend_schema(parameters=[FiltroStockSerializer], responses=StockEnSucursalSerializer(many=True))
     @action(detail=False, methods=["get"])

@@ -50,6 +50,10 @@ export interface ClasificacionABC {
   porcentaje: number
   porcentaje_acumulado: number
   clase: 'A' | 'B' | 'C'
+  // Unidades × costo unitario actual (el criterio de Reportes). null si
+  // vendió sin costo cargado; DRF manda el decimal como texto.
+  valor_vendido: string | null
+  clase_por_valor: 'A' | 'B' | 'C' | null
 }
 
 export async function obtenerEOQ(herramientaId: number): Promise<ResultadoEOQ> {
@@ -107,10 +111,10 @@ export async function obtenerPanel(): Promise<PanelAuditoria> {
   return data
 }
 
-// --- ReposiciÃ³n por sucursal ---
+// --- Reposición por sucursal ---
 //   GET /api/indicadores/eoq/<herramienta_id>/sucursales/
 //   GET /api/indicadores/productos-para-pedir/?sucursal=<id>
-// S, H y tiempo de entrega son los del catÃ¡logo; cambian la demanda (lo
+// S, H y tiempo de entrega son los del catálogo; cambian la demanda (lo
 // vendido en esa sucursal) y el stock.
 
 export interface ReposicionSucursal {

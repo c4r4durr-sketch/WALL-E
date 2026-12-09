@@ -11,6 +11,7 @@ request. Cuando el signal lee `request.user` ya ve al usuario real.
 
 from contextlib import contextmanager
 from contextvars import ContextVar
+from types import SimpleNamespace
 
 request_actual: ContextVar = ContextVar("request_actual", default=None)
 # Nombre del comando que está cambiando datos fuera de un request (por
@@ -27,6 +28,18 @@ def registrar_como(nombre: str):
         yield
     finally:
         comando_actual.reset(token)
+
+
+@contextmanager
+def actuar_como(usuario):
+    """Para un comando que hace lo mismo que un usuario en pantalla (por
+    ejemplo importar_herramientas): mientras dura el bloque, el historial
+    firma los cambios con ese usuario, como si vinieran de su sesión."""
+    token = request_actual.set(SimpleNamespace(user=usuario))
+    try:
+        yield
+    finally:
+        request_actual.reset(token)
 
 
 def obtener_usuario_actual():

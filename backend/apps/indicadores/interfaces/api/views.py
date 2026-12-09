@@ -30,7 +30,15 @@ from ...use_cases.panel_auditoria import construir_panel
 from ...use_cases.promociones import crear_promocion, estado_promocion, listar_promociones, terminar_promocion
 from ...use_cases.reporte_antiguedad import construir_reporte_antiguedad
 from ...use_cases.reposicion_por_sucursal import eoq_por_sucursal, productos_para_pedir
-from ..excel import TIPO_XLSX, excel_abc, excel_antiguedad, excel_cierre_diario, respuesta_excel
+from ..excel import (
+    TIPO_XLSX,
+    excel_abc,
+    excel_antiguedad,
+    excel_cierre_diario,
+    excel_productos_para_pedir,
+    excel_reposicion,
+    respuesta_excel,
+)
 from .serializers import (
     CierreDiarioSerializer,
     ClasificacionABCSerializer,
@@ -105,7 +113,7 @@ class EOQPorSucursalView(APIView):
     """GET /api/indicadores/eoq/<herramienta_id>/sucursales/
     EOQ y ROP generales de la herramienta y los de cada sucursal activa (con
     lo vendido y el stock de esa sucursal; S, H y tiempo de entrega del
-    catÃ¡logo). Todos los roles."""
+    catálogo). Todos los roles."""
 
     permission_classes = [IsAuthenticated]
 
@@ -124,7 +132,7 @@ class EOQPorSucursalView(APIView):
 class ProductosParaPedirView(APIView):
     """GET /api/indicadores/productos-para-pedir/?sucursal=<id>
     Dashboard "Productos para pedir": herramientas cuyo stock en una
-    sucursal estÃ¡ en o bajo el ROP de esa sucursal, con el pedido sugerido
+    sucursal está en o bajo el ROP de esa sucursal, con el pedido sugerido
     (EOQ de la sucursal en cajas). Sin sucursal, todas las activas. Todos
     los roles, como el panel."""
 
@@ -132,16 +140,38 @@ class ProductosParaPedirView(APIView):
 
     @extend_schema(parameters=[FiltroProductosParaPedirSerializer], responses=ProductosParaPedirSerializer)
     def get(self, request):
-        filtro = FiltroProductosParaPedirSerializer(data=request.query_params)
-        filtro.is_valid(raise_exception=True)
-        try:
-            resultado = productos_para_pedir(
-                HerramientaRepositoryDjango(), MovimientoRepositoryDjango(), SucursalRepositoryDjango(),
-                ahora=timezone.now(), sucursal_id=filtro.validated_data.get("sucursal"),
-            )
-        except SucursalInexistenteError:
-            raise ValidationError({"sucursal": ["No existe esa sucursal o no estÃ¡ activa."]})
+        resultado, _ = _productos_para_pedir(request)
         return Response(ProductosParaPedirSerializer(resultado).data)
+
+
+def _productos_para_pedir(request):
+    """Lo comparten la vista JSON y la de Excel: mismo filtro y mismo caso
+    de uso. Devuelve el reporte y el nombre de la sucursal (None = todas)."""
+    filtro = FiltroProductosParaPedirSerializer(data=request.query_params)
+    filtro.is_valid(raise_exception=True)
+    sucursal_id = filtro.validated_data.get("sucursal")
+    try:
+        resultado = productos_para_pedir(
+            HerramientaRepositoryDjango(), MovimientoRepositoryDjango(), SucursalRepositoryDjango(),
+            ahora=timezone.now(), sucursal_id=sucursal_id,
+        )
+    except SucursalInexistenteError:
+        raise ValidationError({"sucursal": ["No existe esa sucursal o no está activa."]})
+    sucursal = SucursalRepositoryDjango().obtener_por_id(sucursal_id) if sucursal_id else None
+    return resultado, (sucursal.nombre if sucursal else None)
+
+
+class ProductosParaPedirExcelView(APIView):
+    """GET /api/indicadores/productos-para-pedir/excel/?sucursal=<id>
+    (HU25, todos los roles, como la pantalla; 409 si no hay nada que pedir)"""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(parameters=[FiltroProductosParaPedirSerializer], responses={(200, TIPO_XLSX): OpenApiTypes.BINARY})
+    def get(self, request):
+        resultado, sucursal_nombre = _productos_para_pedir(request)
+        _no_vacio(resultado.lineas)
+        return respuesta_excel(*excel_productos_para_pedir(resultado, sucursal_nombre, timezone.localdate()))
 
 
 def _clasificacion_abc():
@@ -151,7 +181,8 @@ def _clasificacion_abc():
 class ClasificacionABCView(APIView):
     """GET /api/indicadores/abc/
     Clasificación ABC de todo el catálogo por unidades vendidas en los
-    últimos 12 meses, de mayor a menor rotación."""
+    últimos 12 meses, de mayor a menor rotación; cada fila trae además su
+    valor vendido y su clase por valor (el criterio de Reportes)."""
 
     permission_classes = [IsAuthenticated]
 
@@ -191,14 +222,31 @@ class PanelAuditoriaView(APIView):
 
     @extend_schema(responses=PanelAuditoriaSerializer)
     def get(self, request):
-        panel = construir_panel(
-            MovimientoRepositoryDjango(),
-            HerramientaRepositoryDjango(),
-            SucursalRepositoryDjango(),
-            hoy=timezone.localdate(),
-            ahora=timezone.now(),
-        )
-        return Response(PanelAuditoriaSerializer(panel).data)
+        return Response(PanelAuditoriaSerializer(_panel()).data)
+
+
+def _panel():
+    return construir_panel(
+        MovimientoRepositoryDjango(),
+        HerramientaRepositoryDjango(),
+        SucursalRepositoryDjango(),
+        hoy=timezone.localdate(),
+        ahora=timezone.now(),
+    )
+
+
+class ReposicionExcelView(APIView):
+    """GET /api/indicadores/reposicion/excel/  Pantalla «Reposición EOQ»: las
+    alertas de reorden del panel (HU25, todos los roles; 409 si no hay
+    ninguna)."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(responses={(200, TIPO_XLSX): OpenApiTypes.BINARY})
+    def get(self, request):
+        panel = _panel()
+        _no_vacio(panel.alertas)
+        return respuesta_excel(*excel_reposicion(panel, timezone.localdate()))
 
 
 def _cierre_diario(request) -> CierreDiario:

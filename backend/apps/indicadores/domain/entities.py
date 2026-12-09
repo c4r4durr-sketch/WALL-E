@@ -66,9 +66,13 @@ class ResultadoROP:
 
 @dataclass(frozen=True)
 class ClasificacionABC:
-    """Clasificación por rotación: unidades vendidas (salidas reales) en
-    los últimos PERIODO_DEMANDA_DIAS. No hay costo unitario en el catálogo,
-    así que se clasifica por cantidad movida y no por valor en dinero."""
+    """Clasificación de una herramienta por las ventas (salidas reales) de
+    los últimos PERIODO_DEMANDA_DIAS, con dos criterios:
+      - `clase`: por unidades vendidas (rotación). Es la principal, porque
+        no depende de que el costo esté cargado;
+      - `clase_por_valor`: por valor vendido (unidades × costo unitario
+        actual), la misma regla que el ABC de Reportes. None si vendió y no
+        tiene costo cargado (no se puede valorar)."""
 
     herramienta_id: int
     codigo: str
@@ -77,6 +81,8 @@ class ClasificacionABC:
     porcentaje: float  # participación en el total vendido
     porcentaje_acumulado: float
     clase: str  # "A" | "B" | "C"
+    valor_vendido: Optional[Decimal] = None
+    clase_por_valor: Optional[str] = None
 
 
 # --- Panel de auditoría (HU24) ---
@@ -133,15 +139,15 @@ class PanelAuditoria:
     estancadas: list[HerramientaEstancada]
 
 
-# --- ReposiciÃ³n por sucursal ---
-# S, H y el tiempo de entrega son los del catÃ¡logo (iguales para todas las
+# --- Reposición por sucursal ---
+# S, H y el tiempo de entrega son los del catálogo (iguales para todas las
 # sucursales); cambian la demanda (lo vendido en esa sucursal) y el stock.
 
 
 @dataclass(frozen=True)
 class ReposicionSucursal:
     """EOQ y ROP de una herramienta en una sucursal. requiere_reorden: el
-    stock de la sucursal estÃ¡ en o bajo su ROP y hay demanda que reponer."""
+    stock de la sucursal está en o bajo su ROP y hay demanda que reponer."""
 
     herramienta_id: int
     codigo: str
@@ -149,7 +155,7 @@ class ReposicionSucursal:
     sucursal_id: int
     sucursal_nombre: str
     stock: int
-    demanda_observada: int  # ventas de esta sucursal en los Ãºltimos 12 meses
+    demanda_observada: int  # ventas de esta sucursal en los últimos 12 meses
     demanda_usada: Optional[int]  # formulas.demanda_de_sucursal
     fuente_demanda: str
     punto_reorden: Optional[float]
@@ -174,7 +180,7 @@ class EOQPorSucursal:
 class ProductosParaPedir:
     """Dashboard "Productos para pedir": cada par herramienta/sucursal con
     stock en o bajo su ROP. herramientas_sin_datos: no se pudo calcular su
-    ROP (falta la demanda o el tiempo de entrega en el catÃ¡logo)."""
+    ROP (falta la demanda o el tiempo de entrega en el catálogo)."""
 
     total_lineas: int
     total_herramientas: int  # herramientas distintas que hay que pedir

@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { History } from 'lucide-react'
-import { Aviso, Badge, Card, CardHeader, EmptyState, SkeletonFilas, Table, THead, Td, Th, Tr, cx } from '../../../components/ui'
+import { Aviso, Badge, Card, CardHeader, EmptyState, Paginacion, SkeletonFilas, Table, THead, Td, Th, Tr, cx } from '../../../components/ui'
 import { fechaHora } from '../../../shared/formato'
 import type { Herramienta } from '../../catalogo/api/catalogoApi'
 import type { Sucursal } from '../../usuarios/api/usuariosApi'
@@ -7,9 +8,10 @@ import type { Movimiento, TipoMovimiento } from '../api/movimientosApi'
 import { useHistorialMovimientos } from '../hooks/useMovimientos'
 import { ETIQUETA, cajas } from '../formato'
 
-// Historial de movimientos de una herramienta (todas las sucursales, del
-// más reciente al más antiguo), HU11. El stock por sucursal lo muestra la
-// página, arriba.
+// Historial de movimientos de una herramienta (del más reciente al más
+// antiguo), HU11: todas las sucursales, o solo la suya para el Empleado
+// (el backend lo filtra igual). El stock por sucursal lo muestra la página,
+// arriba.
 
 // Tipos que suman al stock (espejo de EFECTO_EN_STOCK del backend).
 const SUMA = new Set<TipoMovimiento>(['ENTRADA', 'AJUSTE_POSITIVO', 'TRANSFERENCIA_ENTRADA'])
@@ -21,15 +23,20 @@ function cantidadRegistrada(m: Movimiento): string {
 interface Props {
   herramienta: Herramienta
   sucursales: Sucursal[]
+  // Empleado: su sucursal (el backend solo le devuelve esa); null = todas.
+  soloSucursal?: number | null
 }
 
-export function HistorialMovimientos({ herramienta, sucursales }: Props) {
-  const { data: movimientos, isLoading, isError } = useHistorialMovimientos(herramienta.id)
+export function HistorialMovimientos({ herramienta, sucursales, soloSucursal = null }: Props) {
+  const [numeroPagina, setNumeroPagina] = useState(1)
+  const { data: pagina, isLoading, isError, isFetching } = useHistorialMovimientos(herramienta.id, numeroPagina)
+  const movimientos = pagina?.resultados
   const nombreSucursal = (id: number) => sucursales.find((s) => s.id === id)?.nombre ?? `#${id}`
+  const alcance = soloSucursal === null ? 'todas las sucursales' : `solo ${nombreSucursal(soloSucursal)}`
 
   return (
     <Card sinPadding className="overflow-hidden">
-      <CardHeader className="px-6 pb-4 pt-6" titulo="Historial" descripcion={`${herramienta.codigo} · ${herramienta.nombre}, todas las sucursales`} />
+      <CardHeader className="px-6 pb-4 pt-6" titulo="Historial" descripcion={`${herramienta.codigo} · ${herramienta.nombre}, ${alcance}`} />
       {isLoading && <SkeletonFilas filas={5} columnas={5} />}
       {isError && <Aviso tono="error" className="mx-6 mb-6">No se pudo cargar el historial.</Aviso>}
       {movimientos?.length === 0 && (
@@ -65,6 +72,16 @@ export function HistorialMovimientos({ herramienta, sucursales }: Props) {
             ))}
           </tbody>
         </Table>
+      )}
+      {pagina && (
+        <Paginacion
+          className="border-t border-line px-6 py-4"
+          pagina={pagina}
+          onIr={setNumeroPagina}
+          cargando={isFetching}
+          singular="movimiento"
+          plural="movimientos"
+        />
       )}
     </Card>
   )

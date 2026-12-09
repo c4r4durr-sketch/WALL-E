@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   completarTransferencia,
   listarTransferencias,
@@ -7,8 +7,12 @@ import {
   type EstadoTransferencia,
 } from '../api/transferenciasApi'
 
-export function useTransferencias(estado?: EstadoTransferencia) {
-  return useQuery({ queryKey: ['transferencias', estado ?? 'todas'], queryFn: () => listarTransferencias(estado) })
+export function useTransferencias(estado?: EstadoTransferencia, pagina = 1) {
+  return useQuery({
+    queryKey: ['transferencias', estado ?? 'todas', pagina],
+    queryFn: () => listarTransferencias(estado, pagina),
+    placeholderData: keepPreviousData,
+  })
 }
 
 // Resolver una transferencia mueve stock: además del listado se refrescan

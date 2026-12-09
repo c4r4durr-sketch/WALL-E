@@ -51,7 +51,8 @@ Copy-Item .env.example .env
 
 Abrir `backend\.env` y completar:
 
-- `DJANGO_SECRET_KEY`: una clave propia. Para generarla:
+- `DJANGO_SECRET_KEY`: reemplazar `cambia-esto` por una clave propia (con
+  el texto de ejemplo el backend no arranca). Para generarla:
   `python -c "from django.core.management.utils import get_random_secret_key as k; print(k())"`
 - `DATABASE_URL`: `postgres://eoq_user:<contraseña>@localhost:5433/eoq_db`
   (cambiar el puerto si PostgreSQL usa otro, normalmente 5432).
@@ -61,16 +62,21 @@ Después:
 
 ```powershell
 python manage.py migrate
-python manage.py createsuperuser      # la primera cuenta, para entrar a /admin/
+python manage.py inicializar --sucursal "Central" --sucursal "Norte" --admin admin --nombres "Ana" --apellidos "Pérez"
 ```
 
-`createsuperuser` deja la cuenta con el rol Empleado. Con el servidor
-levantado (paso 5), entrar a `http://localhost:8000/admin/`:
-
-1. Usuarios → la cuenta recién creada → Rol: **Administrador** → Guardar.
-2. Sucursales → Agregar, una por sucursal.
+`inicializar` crea las sucursales (si ya existen, las salta) y la primera
+cuenta con el rol **Administrador**, sin pasar por `/admin/`. Pide la
+contraseña dos veces por teclado; tiene que cumplir la **política de
+contraseñas** del sistema: 8 caracteres o más, con mayúscula, minúscula,
+número y símbolo, que no sea una contraseña común ni parecida al usuario
+(por ejemplo `Walle-Inicio-2026!`). Si algo no cumple, no crea nada y dice
+qué corregir.
 
 Desde ahí, las demás cuentas se crean en la pantalla Cuentas del sistema.
+`/admin/` de Django es opcional (para revisar datos): si se quiere usar,
+`python manage.py createsuperuser` crea una cuenta para eso (tiene permisos
+totales en `/admin/`: no darla a Supervisores ni Empleados).
 
 ### 3. Datos de demo (opcional)
 
@@ -85,12 +91,14 @@ Remove-Item Env:DEMO_PASSWORD
 - `--usuarios` crea, si no existen, un Supervisor y un Empleado por
   sucursal activa (`supervisor_central`, `empleado_central`, …) con la
   contraseña de `DEMO_PASSWORD`. Sin esa variable, el comando se detiene.
+  `DEMO_PASSWORD` tiene que cumplir la misma política de contraseñas (ver
+  el paso 2); si no, no crea las cuentas y dice por qué.
   Nunca modifica cuentas que ya existen.
 - Sin opciones, carga 4 proveedores, 20 herramientas con foto y 12 meses
   de movimientos, solo si todavía no hay herramientas.
 - `--reiniciar` reemplaza el inventario (no toca usuarios, sucursales ni
-  auditoría). Respaldar antes con
-  `python manage.py dumpdata > respaldos\eoq_db.json`.
+  auditoría). Respaldar antes con `python manage.py exportar_datos` (ver
+  [Respaldo y traspaso de datos](#respaldo-y-traspaso-de-datos)).
 
 ### 4. Frontend
 
@@ -124,6 +132,123 @@ Vite redirige `/api` al backend, así que se entra solo por
 
 Después de cada `git pull`: `python manage.py migrate` y, si cambiaron,
 `pip install -r requirements.txt` y `npm install`.
+
+## Respaldo y traspaso de datos
+
+Dos comandos para guardar **todo** el sistema en un `.zip` y restaurarlo,
+en la misma máquina o en otra (por ejemplo, de PostgreSQL 18 a 16): los
+datos van en JSON, no en un volcado de PostgreSQL, así que no depende de
+la versión del motor. Lo único que tiene que coincidir son las migraciones.
+
+**Qué entra en el .zip:** cuentas de usuario (con su contraseña cifrada),
+sucursales, catálogo, historial de costos, promociones, proveedores,
+movimientos, transferencias, auditoría, los grupos de Django y las fotos
+de `backend/media/productos/`. **No entran:** contenttypes y permisos (los
+crea `migrate`), sesiones, la lista negra de tokens ni el registro del
+`/admin/`. Los `.zip` no se suben a git (`backend/respaldos/` y `*.zip`
+están en `.gitignore`).
+
+### Exportar
+
+Desde `backend\`, con el venv activo:
+
+```powershell
+python manage.py exportar_datos                          # a backend\respaldos\walle-datos-<fecha>.zip
+python manage.py exportar_datos C:\respaldos\walle.zip   # o a un archivo que elijas
+```
+
+Muestra cuántas filas y fotos guardó. No modifica nada.
+
+### Importar (reemplaza todo)
+
+**Borra todos los datos actuales** de la base y los reemplaza por los del
+`.zip`. Paso a paso, en la máquina de destino:
+
+1. Instalar el proyecto como en [Instalación en Windows](#instalación-en-windows)
+   (base vacía, `.env` y `pip install`).
+2. Dejar el esquema al día: `python manage.py migrate`. No hace falta
+   `createsuperuser`: las cuentas vienen en el respaldo.
+3. Importar:
+
+   ```powershell
+   python manage.py importar_datos C:\respaldos\walle.zip
+   ```
+
+   El comando:
+   - revisa que el `.zip` sea un respaldo de `exportar_datos` y que sus
+     migraciones coincidan con las de la base. Si no coinciden, se detiene
+     sin borrar nada y dice qué falta (por lo general, correr `migrate` o
+     actualizar el código);
+   - muestra cuántas filas se van a borrar y cuántas se van a cargar, y
+     pide escribir `SI`. Cualquier otra respuesta cancela;
+   - guarda los datos que había en
+     `backend\respaldos\antes-de-importar-<fecha>.zip` (se puede omitir
+     con `--sin-respaldo`);
+   - borra todo (`flush`) y carga el respaldo (`loaddata`) en una sola
+     transacción: si algo falla, la base queda como estaba;
+   - copia las fotos a `backend\media\productos\` y reinicia las
+     secuencias de los ids, para que lo nuevo siga al id más alto.
+4. Entrar con las cuentas y contraseñas del respaldo.
+
+Para scripts, `--noinput` omite la confirmación. Las fotos que ya había
+en `media\productos\` no se borran.
+
+## Carga masiva de herramientas desde un CSV
+
+`importar_herramientas` da de alta muchas herramientas de una vez, con el
+**mismo caso de uso que el formulario del catálogo**: las mismas
+validaciones, el costo unitario queda en el historial de costos y cada alta
+queda en la auditoría, firmada por el Administrador que importa.
+
+Paso a paso:
+
+1. Copiar `docs\plantilla_herramientas.csv` y abrirla con Excel. Trae la
+   cabecera y 2 filas de ejemplo: reemplazarlas por las herramientas
+   reales (una por fila, sin dejar la cabecera de lado).
+
+   | Columna | Obligatoria | Ejemplo |
+   |---|---|---|
+   | `codigo` | Sí | `PIC-ACERO` (letras, números y guiones; se pasa a mayúsculas) |
+   | `nombre` | Sí | `Pico de acero con mango` |
+   | `modelo` | No | `Mango de madera 90 cm` |
+   | `unidades_por_caja` | No (1) | `4` |
+   | `costo_unitario` | No | `68,00` (Bs; coma o punto decimal) |
+   | `demanda_anual`, `costo_pedido`, `costo_almacenamiento_unitario`, `tiempo_entrega_dias` | No | datos del EOQ/ROP |
+   | `proveedor` | No | nombre exacto de un proveedor **activo** |
+
+2. Guardar como **CSV UTF-8 (delimitado por comas)**. Con Excel en
+   español el separador queda en `;`: el comando acepta `;` o `,`, y también
+   el "CSV (delimitado por comas)" común de Excel.
+3. (Opcional) Juntar las fotos en una carpeta, cada una con el nombre del
+   código de fábrica: `PIC-ACERO.jpg`, `BRO-SET.png`… (JPG, PNG o WebP de
+   hasta 5 MB). Si se usa `--imagenes`, **todas** las filas deben tener su
+   foto. Sin `--imagenes`, las herramientas quedan sin foto y se les puede
+   subir después desde el catálogo.
+4. Desde `backend\`, con el venv activo:
+
+   ```powershell
+   python manage.py importar_herramientas C:\carga\herramientas.csv --imagenes C:\carga\fotos
+   ```
+
+   `--usuario <nombre>` elige qué Administrador firma las altas (por
+   defecto, el primero activo).
+5. Si alguna fila tiene un error, **no se guarda ninguna**. El comando
+   lista todos los errores con el número de fila de Excel (la cabecera es
+   la fila 1) y el motivo:
+
+   ```
+   No se importó ninguna herramienta. Corrige estas filas y vuelve a intentar:
+     Fila 3: codigo: Solo letras, números y guiones entre ellos (sin espacios).
+     Fila 5: codigo: ya existe una herramienta con el código EXI-1
+     Fila 7: no existe el proveedor «Nadie»
+   ```
+
+   Corregir el CSV y volver a correr el mismo comando.
+
+`docs\plantilla_herramientas.sql` muestra el mismo alta hecho a mano en
+PostgreSQL (tabla `herramientas` y su fila en `historial_costos`), con los
+nombres reales de las columnas. No valida nada ni deja auditoría: es una
+referencia; lo recomendado es el comando.
 
 ## Pruebas y verificaciones
 
@@ -168,7 +293,7 @@ Cada app sigue Clean Architecture:
 ### Frontend (`frontend/src/`)
 
 ```
-app/                    router.tsx, layout/ (barra lateral), providers/ (tema, TanStack Query)
+app/                    router.tsx, layout/ (barra lateral), providers/ (tema, TanStack Query), paginas/ (404 y error)
 components/ui/          sistema de diseño: Button, Input, PasswordInput, Field, Modal, Table…
 features/<feature>/     auth, catalogo, movimientos, transferencias, promociones, proveedores,
                         dashboard, reportes, usuarios, auditoria
@@ -186,10 +311,11 @@ Las reglas visuales están en `docs/DISENO.md`.
 | Puede… | Administrador | Supervisor | Empleado |
 |---|:-:|:-:|:-:|
 | Ver panel, catálogo, stock, indicadores (EOQ, ROP, ABC), proveedores y promociones | ✔ | ✔ | ✔ |
-| Registrar entradas y salidas | Todas las sucursales | Todas las sucursales | Solo su sucursal |
-| Registrar ajustes de stock (con motivo) | ✔ | ✔ | — |
-| Solicitar transferencias | ✔ | ✔ | Solo desde su sucursal |
-| Completar o rechazar transferencias | ✔ | ✔ | — |
+| Ver el historial de movimientos | Todas las sucursales | Todas las sucursales | Solo su sucursal |
+| Registrar entradas, salidas e ingresos por lote | Todas las sucursales | Solo su sucursal | Solo su sucursal |
+| Registrar ajustes de stock (con motivo) | Todas las sucursales | Su sucursal | — |
+| Solicitar transferencias | Desde cualquier sucursal | Solo desde su sucursal | Solo desde su sucursal |
+| Completar o rechazar transferencias | ✔ | ✔ (no completa las que pidió él) | — |
 | Crear, editar y borrar herramientas | ✔ | ✔ (sin cambiar el costo) | — |
 | Cambiar el costo unitario | ✔ | — | — |
 | Poner y quitar promociones | Todas las sucursales | Su sucursal | — |
@@ -205,7 +331,13 @@ Administrador es global. Las cuentas no se borran: se desactivan.
 
 - `DEBUG`, `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, `DATABASE_URL` y
   `CORS_ALLOWED_ORIGINS` salen de `backend/.env`, que no se versiona. Sin
-  `DJANGO_SECRET_KEY`, Django no arranca.
-- Toda la API exige token salvo el login (`/api/token/`) y su renovación.
+  `DJANGO_SECRET_KEY`, o con el texto de ejemplo `cambia-esto`, Django no arranca.
+- Toda la API exige token salvo el login (`/api/token/`), su renovación y
+  el cierre de sesión (`/api/token/logout/`), que piden el refresh token.
   La documentación Swagger es pública solo con `DEBUG=True`.
-- El token de acceso dura 30 minutos y el de renovación, 1 día.
+- El token de acceso dura 30 minutos y el de renovación, 1 día. Cerrar
+  sesión pone el refresh token en la lista negra (app
+  `token_blacklist` de SimpleJWT); para borrar los vencidos:
+  `python manage.py flushexpiredtokens`.
+- Tras 5 intentos fallidos de login seguidos (mismo usuario y misma IP), el
+  login responde 429 durante 5 minutos.

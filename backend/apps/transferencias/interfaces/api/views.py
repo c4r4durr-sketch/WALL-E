@@ -9,6 +9,7 @@ from rest_framework.response import Response
 
 from apps.catalogo.infrastructure.repositories import HerramientaRepositoryDjango
 from apps.movimientos.domain.exceptions import (
+    CantidadExcesivaError,
     HerramientaInactivaError,
     HerramientaInexistenteError,
     StockInsuficienteError,
@@ -16,10 +17,12 @@ from apps.movimientos.domain.exceptions import (
     SucursalNoPermitidaError,
 )
 from apps.movimientos.infrastructure.repositories import MovimientoRepositoryDjango
+from apps.movimientos.interfaces.api.serializers import mensaje_cantidad_excesiva
 from apps.usuarios.domain.entities import Actor
 from apps.usuarios.infrastructure.repositories import SucursalRepositoryDjango
 
 from ...domain.exceptions import (
+    AutoaprobacionNoPermitidaError,
     MismaSucursalError,
     MotivoRechazoObligatorioError,
     ResolucionNoPermitidaError,
@@ -30,6 +33,7 @@ from ...infrastructure.repositories import TransferenciaRepositoryDjango
 from ...use_cases import gestionar_transferencias as casos
 from .serializers import (
     FiltroTransferenciasSerializer,
+    PaginaTransferenciasSerializer,
     RechazarTransferenciaSerializer,
     SolicitarTransferenciaSerializer,
     TransferenciaSerializer,
@@ -73,12 +77,13 @@ class TransferenciaViewSet(viewsets.ViewSet):
     def _respuesta(transferencia, codigo=status.HTTP_200_OK):
         return Response(TransferenciaSerializer(transferencia).data, status=codigo)
 
-    @extend_schema(parameters=[FiltroTransferenciasSerializer])
+    @extend_schema(parameters=[FiltroTransferenciasSerializer], responses=PaginaTransferenciasSerializer)
     def list(self, request):
         filtro = FiltroTransferenciasSerializer(data=request.query_params)
         filtro.is_valid(raise_exception=True)
-        transferencias = casos.listar_transferencias(self.transferencias, filtro.validated_data.get("estado"))
-        return Response(TransferenciaSerializer(transferencias, many=True).data)
+        datos = filtro.validated_data
+        pagina = casos.listar_transferencias(self.transferencias, datos.get("estado"), datos["pagina"], datos["tamano"])
+        return Response(PaginaTransferenciasSerializer(pagina).data)
 
     def retrieve(self, request, pk=None):
         try:
@@ -107,6 +112,8 @@ class TransferenciaViewSet(viewsets.ViewSet):
             raise ValidationError({"sucursal_origen": ["Alguna de las sucursales no existe o está inactiva."]})
         except SucursalNoPermitidaError:
             raise PermissionDenied("Solo puedes solicitar transferencias desde tu sucursal.")
+        except CantidadExcesivaError as error:
+            raise ValidationError({"cantidad": [mensaje_cantidad_excesiva(error.maximo)]})
         except StockInsuficienteError as error:
             raise ValidationError({"cantidad": [
                 f"Stock insuficiente en origen: hay {error.disponible} unidades disponibles "
@@ -121,6 +128,11 @@ class TransferenciaViewSet(viewsets.ViewSet):
                 transferencia = ejecutar()
         except ResolucionNoPermitidaError:
             raise PermissionDenied("Solo un Administrador o Supervisor puede completar o rechazar transferencias.")
+        except AutoaprobacionNoPermitidaError:
+            raise PermissionDenied(
+                "No puedes completar una transferencia que solicitaste tú: la aprueba el Administrador "
+                "o el Supervisor de la otra sucursal."
+            )
         except TransferenciaNoEncontradaError:
             raise NotFound("No existe esa transferencia.")
         except TransferenciaYaResueltaError as error:

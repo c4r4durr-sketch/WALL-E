@@ -1,4 +1,5 @@
 import { httpClient } from '../../../shared/api/httpClient'
+import type { Pagina } from '../../../shared/api/paginacion'
 
 // Espeja los serializers de movimientos
 // (backend/apps/movimientos/interfaces/api/serializers.py).
@@ -26,7 +27,8 @@ export interface Movimiento {
   // Equivalente en unidades sueltas fijado al registrar (lo que cuenta
   // para el stock).
   cantidad_unidades: number
-  // Por qué se corrigió el stock (solo en ajustes; vacío en el resto).
+  // Por qué se corrigió el stock en un ajuste, el número de transferencia o
+  // "Ingreso por lote: <referencia>"; vacío en las demás entradas y salidas.
   motivo: string
   creado_en: string
 }
@@ -48,6 +50,19 @@ export interface RegistrarAjustePayload {
   motivo: string
 }
 
+// Ingreso por lote (HU10): varias entradas de una sucursal juntas.
+export interface LineaLotePayload {
+  herramienta: number
+  tipo_unidad: TipoUnidad
+  cantidad: number
+}
+
+export interface RegistrarLotePayload {
+  sucursal: number
+  referencia: string
+  lineas: LineaLotePayload[]
+}
+
 export interface StockEnSucursal {
   herramienta_id: number
   sucursal_id: number
@@ -59,8 +74,11 @@ export interface StockEnSucursal {
 
 const URL = '/movimientos/'
 
-export async function listarMovimientos(filtros: { herramienta?: number; sucursal?: number } = {}): Promise<Movimiento[]> {
-  const { data } = await httpClient.get<Movimiento[]>(URL, { params: filtros })
+// Paginado (N° 19): 50 por página por defecto, hasta 100.
+export async function listarMovimientos(
+  filtros: { herramienta?: number; sucursal?: number; pagina?: number; tamano?: number } = {},
+): Promise<Pagina<Movimiento>> {
+  const { data } = await httpClient.get<Pagina<Movimiento>>(URL, { params: filtros })
   return data
 }
 
@@ -80,5 +98,13 @@ export async function registrarAjuste(payload: RegistrarAjustePayload): Promise<
 
 export async function consultarStock(herramienta: number): Promise<StockEnSucursal[]> {
   const { data } = await httpClient.get<StockEnSucursal[]>(`${URL}stock/`, { params: { herramienta } })
+  return data
+}
+
+// Todas las entradas en una sola transacción: si una línea tiene error, el
+// backend no guarda ninguna y devuelve 400 con { lineas: [{...}, {...}] },
+// un objeto de errores por línea, en el mismo orden.
+export async function registrarLote(payload: RegistrarLotePayload): Promise<Movimiento[]> {
+  const { data } = await httpClient.post<Movimiento[]>(`${URL}lote/`, payload)
   return data
 }

@@ -151,3 +151,21 @@ class CamposEstrictosTests(SimpleTestCase):
         forma = _Forma(data={"cantidad": 1, "monto": "3.5"})
         forma.is_valid()
         self.assertEqual(forma.validated_data["monto"], Decimal("3.50"))
+
+
+class SecretKeyTests(SimpleTestCase):
+    """config/seguridad.py: con la clave de ejemplo el backend no arranca."""
+
+    def test_rechaza_la_clave_de_ejemplo_y_la_vacia(self):
+        from django.core.exceptions import ImproperlyConfigured
+
+        from config.seguridad import validar_secret_key
+
+        for valor in ("cambia-esto", " cambia-esto ", ""):
+            with self.assertRaises(ImproperlyConfigured):
+                validar_secret_key(valor)
+
+    def test_acepta_una_clave_propia(self):
+        from config.seguridad import validar_secret_key
+
+        self.assertEqual(validar_secret_key("x" * 50), "x" * 50)

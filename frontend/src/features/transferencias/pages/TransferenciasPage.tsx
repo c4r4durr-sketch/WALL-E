@@ -2,19 +2,22 @@ import { Card, PageHeader, Skeleton, SkeletonFilas, Cargando } from '../../../co
 import { getSession } from '../../auth/session'
 import { useHerramientas } from '../../catalogo/hooks/useHerramientas'
 import { useSucursales } from '../../usuarios/hooks/useSucursales'
-import { Rol } from '../../../shared/types/roles'
 import { SolicitudForm } from '../components/SolicitudForm'
 import { TablaTransferencias } from '../components/TablaTransferencias'
-import { puedeResolverTransferencias } from '../permisos'
+import { origenFijoDeTransferencia, puedeCompletarTransferencia, puedeResolverTransferencias } from '../permisos'
+import type { Transferencia } from '../api/transferenciasApi'
 
-// Transferencias entre sucursales (HU12): cualquiera solicita (el Empleado
-// solo desde su sucursal); Administrador/Supervisor completan o rechazan.
+// Transferencias entre sucursales (HU12): cualquiera solicita (Empleado y
+// Supervisor solo desde su sucursal); Administrador/Supervisor completan o
+// rechazan, y un Supervisor no completa lo que pidió él mismo.
 export function TransferenciasPage() {
   const session = getSession()
   const { data: herramientas } = useHerramientas()
   const { data: sucursales } = useSucursales()
-  const origenFijo = session?.rol === Rol.EMPLEADO ? session.sucursal_id : null
+  const origenFijo = session ? origenFijoDeTransferencia(session.rol, session.sucursal_id) : null
   const puedeResolver = session ? puedeResolverTransferencias(session.rol) : false
+  const puedeCompletar = (t: Transferencia) =>
+    session ? puedeCompletarTransferencia(session.rol, Number(session.user_id), t.usuario) : false
 
   return (
     <>
@@ -28,7 +31,7 @@ export function TransferenciasPage() {
           {/* Solo se solicitan transferencias de herramientas activas; la tabla
               muestra todas (incluye las de herramientas ya desactivadas). */}
           <SolicitudForm herramientas={herramientas.filter((h) => h.activa)} sucursales={sucursales} origenFijo={origenFijo} />
-          <TablaTransferencias herramientas={herramientas} sucursales={sucursales} puedeResolver={puedeResolver} />
+          <TablaTransferencias herramientas={herramientas} sucursales={sucursales} puedeResolver={puedeResolver} puedeCompletar={puedeCompletar} />
         </div>
       ) : (
         <div className="grid grid-cols-[360px_minmax(0,1fr)] items-start gap-5">
