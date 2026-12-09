@@ -30,7 +30,8 @@ def _actor(request) -> Actor:
 class HistorialView(APIView):
     """GET /api/auditoria/historial/?desde=&hasta=&usuario=&tabla=&accion=&pagina=&tamano=
     Historial de modificaciones (HU13), del más reciente al más antiguo,
-    paginado. Solo lectura. Administrador y Supervisor; Empleado 403."""
+    paginado. Solo lectura. Administrador (todo) y Supervisor (su sucursal
+    y el catálogo común, sin cuentas de usuario); Empleado 403."""
 
     permission_classes = [IsAuthenticated]
 

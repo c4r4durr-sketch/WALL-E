@@ -20,7 +20,7 @@ from apps.usuarios.domain.entities import Actor
 from apps.usuarios.domain.value_objects import Rol
 from apps.usuarios.infrastructure.models import Sucursal, Usuario
 
-from .domain.entities import FiltroHistorial, OpcionFiltro, RegistroHistorial
+from .domain.entities import AlcanceSucursal, FiltroHistorial, OpcionFiltro, RegistroHistorial
 from .domain.exceptions import ConsultaNoPermitidaError, FiltroInvalidoError
 from .domain.repositories import HistorialRepository
 from .domain.value_objects import AccionAuditoria
@@ -50,10 +50,11 @@ class _HistorialFalso(HistorialRepository):
         self.pedido = (filtro, desde, limite)
         return len(self.registros), self.registros[desde:desde + limite]
 
-    def tablas(self):
+    def tablas(self, alcance=None):
+        self.alcance_opciones = alcance
         return [OpcionFiltro("catalogo.Herramienta", "Herramientas")]
 
-    def autores(self):
+    def autores(self, alcance=None):
         return [OpcionFiltro("1", "admin")]
 
 
@@ -85,6 +86,21 @@ class ConsultarHistorialTests(SimpleTestCase):
         self.assertEqual(([r.id for r in pagina.resultados], pagina.total, pagina.paginas), ([4, 5, 6], 7, 3))
         casos.consultar_historial(repo, ADMIN, FiltroHistorial(), pagina=0, tamano=1000)
         self.assertEqual(repo.pedido[1:], (0, casos.TAMANO_MAXIMO))
+
+    def test_el_alcance_lo_pone_el_rol_y_no_quien_llama(self):
+        # N° 17: el Supervisor queda en su sucursal; el Administrador ve todo
+        # aunque le llegue un alcance.
+        repo = _HistorialFalso([])
+        casos.consultar_historial(repo, SUPERVISOR, FiltroHistorial())
+        self.assertEqual(repo.pedido[0].alcance, AlcanceSucursal(1))
+        casos.exportar_historial(repo, SUPERVISOR, FiltroHistorial(alcance=AlcanceSucursal(99)))
+        self.assertEqual(repo.pedido[0].alcance, AlcanceSucursal(1))
+        casos.consultar_historial(repo, ADMIN, FiltroHistorial(alcance=AlcanceSucursal(1)))
+        self.assertIsNone(repo.pedido[0].alcance)
+        casos.opciones_de_filtro(repo, SUPERVISOR)
+        self.assertEqual(repo.alcance_opciones, AlcanceSucursal(1))
+        casos.opciones_de_filtro(repo, ADMIN)
+        self.assertIsNone(repo.alcance_opciones)
 
     def test_opciones_con_acciones_en_espanol(self):
         opciones = casos.opciones_de_filtro(_HistorialFalso([]), ADMIN)
@@ -314,3 +330,95 @@ class HistorialExcelTests(HistorialApiTests):
 
         detalle = load_workbook(BytesIO(contenido)).active["A2"].value
         self.assertIn(f"los 2 más recientes de {pagina.total}", detalle)
+
+
+class HistorialDelSupervisorTests(APITestCase):
+    """N° 17: el Supervisor ve en la auditoría solo lo de su sucursal y el
+    catálogo común (herramientas y proveedores), sin los cambios de cuentas
+    de usuario. El Administrador ve todo."""
+
+    def setUp(self):
+        from apps.catalogo.infrastructure.models import Herramienta, Promocion
+        from apps.movimientos.infrastructure.models import Movimiento
+        from apps.proveedores.infrastructure.models import Proveedor
+        from apps.transferencias.infrastructure.models import Transferencia
+
+        self.central = Sucursal.objects.create(nombre="Central")
+        self.norte = Sucursal.objects.create(nombre="Norte")
+        self.admin = Usuario.objects.create_user("admin_t", password="x", rol="ADMINISTRADOR")
+        self.sup_central = Usuario.objects.create_user("sup_c", password="x", rol="SUPERVISOR", sucursal=self.central)
+        self.sup_norte = Usuario.objects.create_user("sup_n", password="x", rol="SUPERVISOR", sucursal=self.norte)
+        self.norte.direccion = "Av. Norte 1"
+        self.norte.save()
+        h = Herramienta.objects.create(codigo="T-1", nombre="Taladro")
+        Proveedor.objects.create(nombre="Proveedor Uno", telefono="77700000")
+
+        def movimiento(sucursal, cantidad):
+            return Movimiento.objects.create(
+                herramienta=h, sucursal=sucursal, usuario=self.admin, tipo_movimiento="ENTRADA",
+                tipo_unidad="UNIDAD", cantidad=cantidad, cantidad_unidades=cantidad,
+            )
+
+        self.mov_central = movimiento(self.central, 5)
+        self.mov_norte = movimiento(self.norte, 7)
+        self.transferencia = Transferencia.objects.create(
+            herramienta=h, sucursal_origen=self.central, sucursal_destino=self.norte, usuario=self.admin,
+            tipo_unidad="UNIDAD", cantidad=1, cantidad_unidades=1,
+        )
+        hoy = timezone.localdate()
+        self.promo_norte = Promocion.objects.create(
+            herramienta=h, sucursal=self.norte, descuento_porcentaje=10, fecha_inicio=hoy,
+            fecha_fin=hoy + timedelta(days=7), usuario=self.admin,
+        )
+        # Una baja: el registro solo tiene datos anteriores.
+        borrado = movimiento(self.central, 1)
+        self.borrado_id = borrado.id
+        borrado.delete()
+
+    def _registros(self, usuario, **filtro):
+        self.client.force_authenticate(usuario)
+        respuesta = self.client.get(URL, {"tamano": 100, **filtro})
+        self.assertEqual(respuesta.status_code, 200, respuesta.content)
+        return {(r["tabla"], r["registro_id"]) for r in respuesta.json()["resultados"]}
+
+    def test_el_supervisor_ve_su_sucursal_y_el_catalogo_comun(self):
+        vistos = self._registros(self.sup_central)
+        tablas = {t for t, _ in vistos}
+        self.assertEqual(tablas, {"catalogo.Herramienta", "proveedores.Proveedor", "movimientos.Movimiento",
+                                  "transferencias.Transferencia", "usuarios.Sucursal"})
+        self.assertEqual({r for t, r in vistos if t == "movimientos.Movimiento"},
+                         {str(self.mov_central.id), str(self.borrado_id)})
+        self.assertEqual({r for t, r in vistos if t == "usuarios.Sucursal"}, {str(self.central.id)})
+
+    def test_la_transferencia_la_ven_las_dos_sucursales_y_la_promocion_solo_la_suya(self):
+        vistos = self._registros(self.sup_norte)
+        self.assertIn(("transferencias.Transferencia", str(self.transferencia.id)), vistos)
+        self.assertIn(("catalogo.Promocion", str(self.promo_norte.id)), vistos)
+        self.assertNotIn(("movimientos.Movimiento", str(self.mov_central.id)), vistos)
+        self.assertNotIn(("catalogo.Promocion", str(self.promo_norte.id)), self._registros(self.sup_central))
+
+    def test_el_supervisor_no_ve_cambios_de_cuentas(self):
+        self.assertEqual(self._registros(self.sup_central, tabla="usuarios.Usuario"), set())
+        self.client.force_authenticate(self.sup_central)
+        opciones = self.client.get(f"{URL}opciones/").json()
+        self.assertNotIn("usuarios.Usuario", [t["valor"] for t in opciones["tablas"]])
+        excel = self.client.get(f"{URL}excel/", {"tabla": "usuarios.Usuario"})
+        self.assertEqual(excel.status_code, 409)
+
+    def test_el_excel_del_supervisor_tiene_el_mismo_recorte(self):
+        from io import BytesIO
+        from openpyxl import load_workbook
+
+        def tablas_en_excel(usuario):
+            self.client.force_authenticate(usuario)
+            hoja = load_workbook(BytesIO(self.client.get(f"{URL}excel/").content)).active
+            return {str(c) for fila in hoja.iter_rows(values_only=True) for c in fila if c is not None}
+
+        # Control: el del Administrador sí las trae.
+        self.assertTrue({"Usuarios", "Promociones"} <= tablas_en_excel(self.admin))
+        self.assertFalse({"Usuarios", "Promociones"} & tablas_en_excel(self.sup_central))
+
+    def test_el_administrador_ve_todo(self):
+        tablas = {t for t, _ in self._registros(self.admin)}
+        self.assertTrue({"usuarios.Usuario", "catalogo.Promocion", "usuarios.Sucursal"} <= tablas)
+        self.assertIn(("movimientos.Movimiento", str(self.mov_norte.id)), self._registros(self.admin))

@@ -32,9 +32,20 @@ class RegistroHistorial:
 
 
 @dataclass(frozen=True)
+class AlcanceSucursal:
+    """Historial recortado a una sucursal (N° 17, Supervisor): los registros
+    de esa sucursal y los del catálogo común (herramientas y proveedores),
+    sin los de otras sucursales ni las cuentas de usuario. sucursal_id None
+    (un Supervisor sin sucursal asignada) deja solo el catálogo común."""
+
+    sucursal_id: Optional[int]
+
+
+@dataclass(frozen=True)
 class FiltroHistorial:
     """Todos opcionales. `desde`/`hasta` son días calendario de la zona
-    horaria del negocio, ambos incluidos."""
+    horaria del negocio, ambos incluidos. `alcance` no viene de la URL: lo
+    pone el caso de uso según el rol (None = todo el historial)."""
 
     desde: Optional[date] = None
     hasta: Optional[date] = None
@@ -42,6 +53,7 @@ class FiltroHistorial:
     tabla: Optional[str] = None
     accion: Optional[AccionAuditoria] = None
     origen: Optional[OrigenHistorial] = None
+    alcance: Optional[AlcanceSucursal] = None
 
 
 @dataclass(frozen=True)
