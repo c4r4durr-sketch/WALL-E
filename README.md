@@ -341,3 +341,47 @@ Administrador es global. Las cuentas no se borran: se desactivan.
   `python manage.py flushexpiredtokens`.
 - Tras 5 intentos fallidos de login seguidos (mismo usuario y misma IP), el
   login responde 429 durante 5 minutos.
+- Los mensajes de SimpleJWT (login fallido, token vencido o inválido) salen
+  en español con una traducción propia en `backend/locale/es/` (el `.po` es
+  la fuente; después de editarlo, `python manage.py compilemessages -l es`,
+  que requiere GNU gettext).
+
+## Despliegue (fuera del alcance)
+
+El proyecto se entrega y se demuestra en `http://localhost`, con el
+servidor de desarrollo de Django y el de Vite. Publicarlo en internet
+(servidor web, HTTPS, dominio) queda **fuera del alcance**. Lo que haría
+falta del lado de Django ya está preparado, pero apagado:
+
+- **HTTPS** (`DJANGO_HTTPS=1` en `backend/.env`). Activa la redirección de
+  http a https, HSTS y las cookies solo por https (`config/seguridad.py`).
+  **No depende de `DEBUG`**: sin `DJANGO_HTTPS`, con `DEBUG=True` o
+  `DEBUG=False`, el sistema funciona igual en `http://localhost`. No
+  activarla sin HTTPS de verdad: el navegador dejaría de guardar las cookies
+  y todo redirigiría a https.
+  - Pensado para correr detrás de un servidor web (por ejemplo nginx) que
+    atiende el HTTPS y le pasa la petición a Django con el encabezado
+    `X-Forwarded-Proto`.
+  - HSTS arranca en 1 hora porque los navegadores lo recuerdan y no se puede
+    deshacer; se sube con `DJANGO_HSTS_SECONDS` cuando el HTTPS ya esté
+    probado. HSTS para subdominios y la lista de precarga quedan apagados a
+    propósito (son los 2 avisos que deja `check --deploy`).
+- `DEBUG=False` y un `DJANGO_ALLOWED_HOSTS` con el dominio real.
+- **Tope de subida de archivos.** El tope de 5 MB de la foto de una
+  herramienta lo revisa Django recién cuando el archivo ya llegó entero:
+  un archivo de 200 MB se recibe completo antes de responder 400. Sí se
+  revisa el contenido (un archivo que no es imagen da 400 aunque se llame
+  `.png`). El riesgo es bajo: el formulario rechaza la foto antes de
+  enviarla, solo el Administrador y el Supervisor con sesión pueden subir
+  fotos, y Django guarda en un archivo temporal lo que pasa de 2,5 MB (no
+  llena la memoria). Cortar antes le toca al servidor web del despliegue:
+  en nginx, `client_max_body_size 6m;`.
+
+`python manage.py check --deploy` muestra lo que falta: con el `.env` de
+desarrollo da 5 avisos (HSTS, redirección a https, cookies seguras y
+`DEBUG`); con `DJANGO_HTTPS=1` y `DEBUG=False` quedan solo los 2 de HSTS
+mencionados.
+
+Los tokens de sesión se guardan en el `localStorage` del navegador, que es
+lo habitual en una API con JWT: con HTTPS y sin código de terceros en la
+página, el riesgo es bajo.

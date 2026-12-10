@@ -27,10 +27,11 @@ USERNAME_LARGO_MAXIMO = 30
 _USERNAME_VALIDO = re.compile(r"[A-Za-z0-9._-]+")
 
 # Teléfono: dígitos con espacios o guiones opcionales y un "+" inicial
-# para el código de país: "+591 2 2123456", "777-12345".
+# para el código de país: "+591 2 2123456", "777-12345". [0-9] y no \d:
+# \d acepta también dígitos de otras escrituras ("٣٣٣٣٣٣٣") (N° 40).
 TELEFONO_MIN_DIGITOS = 7
 TELEFONO_MAX_DIGITOS = 15
-_TELEFONO_VALIDO = re.compile(r"\+?[\d -]+")
+_TELEFONO_VALIDO = re.compile(r"\+?[0-9 -]+")
 
 # Código de herramienta: mayúsculas, números y guiones entre ellos.
 CODIGO_LARGO_MAXIMO = 30
@@ -44,6 +45,11 @@ _CODIGO_VALIDO = re.compile(r"[A-Z0-9]+(?:-[A-Z0-9]+)*")
 CANTIDAD_MAXIMA = 100_000
 UNIDADES_MAXIMAS_POR_OPERACION = 1_000_000
 UNIDADES_POR_CAJA_MAXIMA = 10_000
+# Datos de EOQ/ROP de una herramienta (N° 42): mismo motivo, un número
+# enorme desbordaba el entero de la base. Topes con mucho margen (al
+# 09/12/2026 el máximo cargado es D = 1.500 y 30 días de entrega).
+DEMANDA_ANUAL_MAXIMA = 10_000_000
+TIEMPO_ENTREGA_DIAS_MAXIMO = 365
 # Ingreso por lote (HU10): líneas por lote y largo de la referencia
 # (número de factura o guía del proveedor).
 LINEAS_POR_LOTE_MAXIMO = 50
@@ -85,7 +91,7 @@ def error_username(valor: str) -> Optional[str]:
 def error_telefono(valor: str) -> Optional[str]:
     if not valor:
         return "El teléfono es obligatorio."
-    digitos = sum(c.isdigit() for c in valor)
+    digitos = sum(c in "0123456789" for c in valor)
     if not _TELEFONO_VALIDO.fullmatch(valor) or not TELEFONO_MIN_DIGITOS <= digitos <= TELEFONO_MAX_DIGITOS:
         return (
             f"De {TELEFONO_MIN_DIGITOS} a {TELEFONO_MAX_DIGITOS} dígitos; "

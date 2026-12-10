@@ -14,7 +14,9 @@ en el modelo:
   - una caja trae al menos 1 unidad;
   - los datos de EOQ/ROP son opcionales; si vienen, la demanda anual y
     los costos de pedido y de almacenamiento son mayores que 0, y los
-    días de entrega, enteros mayores o iguales a 0;
+    días de entrega, enteros mayores o iguales a 0; la demanda anual llega
+    hasta DEMANDA_ANUAL_MAXIMA y los días de entrega hasta
+    TIEMPO_ENTREGA_DIAS_MAXIMO (N° 42: más allá, la base respondía 500);
   - eliminación lógica: solo el Administrador desactiva o reactiva una
     herramienta. La inactiva conserva su historial y sigue en reportes y
     auditoría, pero no se opera con ella. El cambio de estado queda en la
@@ -39,6 +41,8 @@ from dataclasses import fields, replace
 from typing import Any, Optional
 
 from apps.comun.reglas import (
+    DEMANDA_ANUAL_MAXIMA,
+    TIEMPO_ENTREGA_DIAS_MAXIMO,
     UNIDADES_POR_CAJA_MAXIMA,
     error_codigo,
     error_texto,
@@ -108,8 +112,12 @@ def _validar(herramienta: Herramienta, anterior: Optional[Herramienta] = None) -
         valor = getattr(herramienta, campo)
         if valor is not None and valor <= 0:
             errores[campo] = "Debe ser mayor que 0."
+    if herramienta.demanda_anual is not None and herramienta.demanda_anual > DEMANDA_ANUAL_MAXIMA:
+        errores["demanda_anual"] = f"La demanda anual puede ser como máximo {DEMANDA_ANUAL_MAXIMA:,} unidades.".replace(",", ".")
     if herramienta.tiempo_entrega_dias is not None and herramienta.tiempo_entrega_dias < 0:
         errores["tiempo_entrega_dias"] = "No puede ser negativo."
+    elif herramienta.tiempo_entrega_dias is not None and herramienta.tiempo_entrega_dias > TIEMPO_ENTREGA_DIAS_MAXIMO:
+        errores["tiempo_entrega_dias"] = f"El tiempo de entrega puede ser como máximo {TIEMPO_ENTREGA_DIAS_MAXIMO} días."
     if herramienta.costo_unitario is not None and herramienta.costo_unitario <= 0:
         errores["costo_unitario"] = "El costo unitario debe ser mayor que cero."
     if errores:
@@ -148,6 +156,9 @@ def _validar_imagen(imagen: Optional[ImagenProducto]) -> None:
     if imagen.formato not in FORMATOS_DE_IMAGEN:
         aceptados = ", ".join(FORMATOS_DE_IMAGEN.values())
         raise DatosHerramientaInvalidosError({"imagen": f"La foto debe ser {aceptados}."})
+    # El tamaño se revisa con el archivo ya recibido entero: cortar la
+    # subida antes le toca al servidor web del despliegue (nginx:
+    # client_max_body_size). Ver «Despliegue» en el README (N° 35).
     if imagen.tamano_bytes > TAMANO_MAXIMO_IMAGEN:
         maximo_mb = TAMANO_MAXIMO_IMAGEN // (1024 * 1024)
         raise DatosHerramientaInvalidosError({"imagen": f"La foto no puede pesar más de {maximo_mb} MB."})

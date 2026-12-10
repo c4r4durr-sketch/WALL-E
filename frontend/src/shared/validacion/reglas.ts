@@ -17,6 +17,10 @@ export const DESCUENTO = { min: 1, max: 90 }
 // pedir en cajas, lo revisa solo el backend).
 export const CANTIDAD = { min: 1, max: 100_000 }
 export const UNIDADES_POR_CAJA_MAX = 10_000
+// Datos de EOQ/ROP (N° 42; backend: DEMANDA_ANUAL_MAXIMA y
+// TIEMPO_ENTREGA_DIAS_MAXIMO).
+export const DEMANDA_ANUAL_MAX = 10_000_000
+export const TIEMPO_ENTREGA_DIAS_MAX = 365
 // Ingreso por lote (backend: LINEAS_POR_LOTE_MAXIMO y
 // REFERENCIA_LOTE_LARGO_MAXIMO).
 export const LOTE = { lineasMax: 50, referenciaMax: 100 }

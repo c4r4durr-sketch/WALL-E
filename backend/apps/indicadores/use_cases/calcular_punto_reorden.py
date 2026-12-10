@@ -5,13 +5,16 @@ Fórmula: ROP = (D / 365) * tiempo de entrega en días  (domain/formulas.py)
 D es la demanda observada de los últimos 12 meses o, sin ventas, la
 estimada del catálogo (HU21, misma regla que el EOQ).
 
-Se compara con el stock TOTAL de la herramienta (todas las sucursales):
-si stock_total <= ROP, hay que pedir al proveedor. Es la misma regla que
-usa el panel de inicio para sus alertas.
+Se compara con el stock TOTAL de la herramienta, sumando las sucursales
+ACTIVAS (en una inactiva no se vende ni se transfiere: ese stock no cubre
+la demanda, N° 34): si stock_total <= ROP, hay que pedir al proveedor. Es
+la misma regla que usan el panel de inicio para sus alertas y el ROP
+general de EOQ por sucursal.
 
 Puro: recibe repositorios como interfaces; no importa Django.
 """
 
+from collections import defaultdict
 from datetime import datetime
 
 from apps.catalogo.domain.entities import Herramienta
@@ -19,6 +22,7 @@ from apps.catalogo.domain.exceptions import HerramientaNoEncontradaError
 from apps.catalogo.domain.repositories import HerramientaRepository
 from apps.movimientos.domain.repositories import MovimientoRepository
 from apps.movimientos.domain.stock import stock_desde_totales
+from apps.usuarios.domain.repositories import SucursalRepository
 
 from ..domain import formulas
 from ..domain.entities import ResultadoROP
@@ -51,18 +55,27 @@ def resultado_rop(herramienta: Herramienta, stock_total: int, demanda_observada:
     )
 
 
+def stock_en_sucursales_activas(resumen, sucursales_activas: set[int]) -> dict[int, int]:
+    """herramienta_id -> stock total para el ROP general: suma solo las
+    sucursales activas (N° 34). `resumen` son las filas de
+    MovimientoRepository.resumen_inventario()."""
+    total: dict[int, int] = defaultdict(int)
+    for fila in resumen:
+        if fila.sucursal_id in sucursales_activas:
+            total[fila.herramienta_id] += stock_desde_totales(fila.unidades_por_tipo)
+    return total
+
+
 def calcular_punto_reorden(
     herramientas: HerramientaRepository,
     movimientos: MovimientoRepository,
+    sucursales: SucursalRepository,
     herramienta_id: int,
     ahora: datetime,
 ) -> ResultadoROP:
     herramienta = herramientas.obtener_por_id(herramienta_id)
     if herramienta is None:
         raise HerramientaNoEncontradaError(herramienta_id)
-    stock_total = sum(
-        stock_desde_totales(fila.unidades_por_tipo)
-        for fila in movimientos.resumen_inventario()
-        if fila.herramienta_id == herramienta_id
-    )
+    activas = {s.id for s in sucursales.listar() if s.activa}
+    stock_total = stock_en_sucursales_activas(movimientos.resumen_inventario(), activas)[herramienta_id]
     return resultado_rop(herramienta, stock_total, ventas_de_12_meses(movimientos, ahora).get(herramienta_id, 0))

@@ -1,0 +1,80 @@
+# Traducción propia de los mensajes de SimpleJWT que salen en la API
+# (login, renovación y cierre de sesión, token vencido o inválido).
+#
+# La de la librería no se cargaba (rest_framework_simplejwt no está en
+# INSTALLED_APPS, solo su token_blacklist), le faltan "Token is invalid" y
+# "Token is expired", y la que tiene va sin tildes. Django usa LOCALE_PATHS
+# antes que las traducciones de las librerías.
+#
+# Este .po es la fuente. Después de editarlo hay que regenerar django.mo:
+#   python manage.py compilemessages -l es   (requiere GNU gettext)
+# La prueba apps.comun.tests.TraduccionSimpleJWTTests falla si el .mo no
+# coincide con el .po.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: es\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "No active account found with the given credentials"
+msgstr "Usuario o contraseña incorrectos, o la cuenta está desactivada."
+
+msgid "No active account found for the given token."
+msgstr "No hay una cuenta activa para este token."
+
+msgid "The user's password has been changed."
+msgstr "La contraseña del usuario cambió: vuelve a iniciar sesión."
+
+msgid "User not found"
+msgstr "No se encontró el usuario."
+
+msgid "User is inactive"
+msgstr "La cuenta está desactivada."
+
+msgid "Given token not valid for any token type"
+msgstr "El token no es válido para ningún tipo de token."
+
+msgid "Token is invalid"
+msgstr "El token no es válido."
+
+msgid "Token is expired"
+msgstr "El token venció."
+
+msgid "Token is invalid or expired"
+msgstr "El token no es válido o venció."
+
+msgid "Token is blacklisted"
+msgstr "El token fue invalidado (la sesión se cerró)."
+
+msgid "Token has no id"
+msgstr "El token no tiene identificador."
+
+msgid "Token has no type"
+msgstr "El token no tiene tipo."
+
+msgid "Token has wrong type"
+msgstr "El token es de otro tipo."
+
+msgid "Token has no '{}' claim"
+msgstr "Al token le falta el dato «{}»."
+
+msgid "Token '{}' claim has expired"
+msgstr "El dato «{}» del token venció."
+
+msgid "Token contained no recognizable user identification"
+msgstr "El token no identifica a ningún usuario."
+
+msgid "Authorization header must contain two space-delimited values"
+msgstr "El encabezado Authorization debe tener dos valores separados por un espacio (Bearer <token>)."
+
+msgid "Cannot create token with no type or lifetime"
+msgstr "No se puede crear un token sin tipo ni duración."
+
+msgid "Invalid algorithm specified"
+msgstr "El algoritmo indicado no es válido."
+
+msgid "Unrecognized algorithm type '{}'"
+msgstr "Tipo de algoritmo no reconocido: «{}»."
+
+msgid "You must have cryptography installed to use {}."
+msgstr "Para usar {} hay que instalar cryptography."

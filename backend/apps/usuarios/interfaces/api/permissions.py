@@ -18,16 +18,6 @@ class EsAdministrador(BasePermission):
         return bool(request.user and request.user.rol == Rol.ADMINISTRADOR.value)
 
 
-class EsSupervisor(BasePermission):
-    def has_permission(self, request, view) -> bool:
-        return bool(request.user and request.user.rol == Rol.SUPERVISOR.value)
-
-
-class EsEmpleado(BasePermission):
-    def has_permission(self, request, view) -> bool:
-        return bool(request.user and request.user.rol == Rol.EMPLEADO.value)
-
-
 class LecturaParaTodosEscrituraAdministradorOSupervisor(BasePermission):
     """Cualquier usuario autenticado puede consultar (GET/HEAD/OPTIONS);
     crear, editar o borrar queda para Administrador y Supervisor. Un
@@ -37,14 +27,6 @@ class LecturaParaTodosEscrituraAdministradorOSupervisor(BasePermission):
     def has_permission(self, request, view) -> bool:
         if request.method in SAFE_METHODS:
             return True
-        return bool(
-            request.user
-            and request.user.rol in {Rol.ADMINISTRADOR.value, Rol.SUPERVISOR.value}
-        )
-
-
-class EsAdministradorOSupervisor(BasePermission):
-    def has_permission(self, request, view) -> bool:
         return bool(
             request.user
             and request.user.rol in {Rol.ADMINISTRADOR.value, Rol.SUPERVISOR.value}

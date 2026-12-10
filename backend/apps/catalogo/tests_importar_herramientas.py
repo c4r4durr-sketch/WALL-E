@@ -98,6 +98,21 @@ class ImportarHerramientasTests(MediaTemporal, TestCase):
         self.assertEqual(list(Herramienta.objects.values_list("codigo", flat=True)), ["EXI-1"])
         self.assertFalse(HistorialCosto.objects.exists())
 
+    def test_valores_enormes_de_eoq_se_informan_por_fila(self):
+        # N° 42: antes el comando se caía con «entero fuera de rango».
+        archivo = self._csv(
+            "BUE-1;Buena;;1;;10000000;;;365;",
+            "MAL-2;Demanda enorme;;1;;99999999999999999999;;;;",
+            "MAL-3;Entrega enorme;;1;;;;;3000000000;",
+        )
+        with self.assertRaises(CommandError) as error:
+            self._importar(archivo)
+        mensaje = str(error.exception)
+        self.assertIn("Fila 3: demanda_anual: La demanda anual puede ser como máximo 10.000.000 unidades.", mensaje)
+        self.assertIn("Fila 4: tiempo_entrega_dias: El tiempo de entrega puede ser como máximo 365 días.", mensaje)
+        self.assertNotIn("Fila 2", mensaje)
+        self.assertFalse(Herramienta.objects.exists())
+
     def test_fotos_faltantes_o_invalidas(self):
         (self.carpeta / "fotos").mkdir()
         (self.carpeta / "fotos" / "ROT-1.jpg").write_bytes(b"no es imagen")

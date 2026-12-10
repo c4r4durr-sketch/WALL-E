@@ -76,10 +76,10 @@ function validador(codigoOriginal: string | null, puedeCambiarCosto: boolean) {
     modelo: reglas.texto(form.modelo, { etiqueta: 'El modelo', max: 100 }),
     unidades_por_caja: reglas.entero(form.unidades_por_caja, { max: reglas.UNIDADES_POR_CAJA_MAX, vacio: 'Las unidades por caja son obligatorias.' }),
     costo_unitario: puedeCambiarCosto ? reglas.monto(form.costo_unitario) : null,
-    demanda_anual: reglas.entero(form.demanda_anual, { requerido: false }),
+    demanda_anual: reglas.entero(form.demanda_anual, { max: reglas.DEMANDA_ANUAL_MAX, requerido: false }),
     costo_pedido: reglas.monto(form.costo_pedido),
     costo_almacenamiento_unitario: reglas.monto(form.costo_almacenamiento_unitario),
-    tiempo_entrega_dias: reglas.entero(form.tiempo_entrega_dias, { min: 0, requerido: false }),
+    tiempo_entrega_dias: reglas.entero(form.tiempo_entrega_dias, { min: 0, max: reglas.TIEMPO_ENTREGA_DIAS_MAX, requerido: false }),
   })
 }
 
@@ -229,10 +229,10 @@ export function HerramientaForm({ herramienta, onTerminar, puedeCambiarCosto }: 
 
       <Seccion titulo="Datos para EOQ y punto de reorden" descripcion="Opcionales: sin ellos el indicador queda sin calcular.">
         <div className="grid grid-cols-2 gap-4">
-          {campo('demanda_anual', 'Demanda anual (unidades)', { tipo: 'entero', opcional: true, ayuda: 'D en la fórmula EOQ. Entero mayor que 0.' })}
+          {campo('demanda_anual', 'Demanda anual (unidades)', { tipo: 'entero', opcional: true, ayuda: 'D en la fórmula EOQ. Entero mayor que 0, hasta 10.000.000.' })}
           {campo('costo_pedido', 'Costo por pedido', { tipo: 'monto', opcional: true, ayuda: 'S: costo fijo de cada pedido. Mayor que 0.' })}
           {campo('costo_almacenamiento_unitario', 'Costo de almacenar 1 unidad al año', { tipo: 'monto', opcional: true, ayuda: 'H en la fórmula EOQ. Mayor que 0.' })}
-          {campo('tiempo_entrega_dias', 'Tiempo de entrega (días)', { tipo: 'entero0', opcional: true, ayuda: 'Para el punto de reorden. Entero, 0 o más.' })}
+          {campo('tiempo_entrega_dias', 'Tiempo de entrega (días)', { tipo: 'entero0', opcional: true, ayuda: 'Para el punto de reorden. Entero de 0 a 365.' })}
         </div>
       </Seccion>
 

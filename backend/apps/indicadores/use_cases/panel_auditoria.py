@@ -6,8 +6,8 @@ vw_herramientas_estancadas del script descartado. Puro: recibe los
 repositorios como interfaces y la fecha de hoy como parámetro (así se
 prueba sin reloj ni base de datos).
 
-  - Alerta de reorden (HU18): stock total de la herramienta, sumando todas
-    las sucursales, <= ROP. ROP y pedido sugerido (EOQ ajustado a cajas,
+  - Alerta de reorden (HU18): stock total de la herramienta, sumando las
+    sucursales activas (N° 34), <= ROP. ROP y pedido sugerido (EOQ ajustado a cajas,
     HU19/HU20) salen de domain/formulas.py, con la demanda observada de
     los últimos 12 meses (HU21) o la estimada si no hubo ventas.
   - Estancada (HU22): stock > 0 en una sucursal y más de
@@ -16,7 +16,6 @@ prueba sin reloj ni base de datos).
     para no marcar como estancado algo que acaba de ingresar.
 """
 
-from collections import defaultdict
 from datetime import date, datetime
 
 from apps.catalogo.domain.repositories import HerramientaRepository
@@ -32,7 +31,7 @@ from ..domain.entities import (
     PanelAuditoria,
 )
 from .calcular_eoq import resultado_eoq, ventas_de_12_meses
-from .calcular_punto_reorden import resultado_rop
+from .calcular_punto_reorden import resultado_rop, stock_en_sucursales_activas
 
 
 def construir_panel(
@@ -48,12 +47,13 @@ def construir_panel(
     catalogo = {h.id: h for h in herramientas.listar(solo_activas=True)}
     todas_las_sucursales = {s.id: s for s in sucursales.listar()}
     resumen = [r for r in movimientos.resumen_inventario() if r.herramienta_id in catalogo]
+    # Misma regla que el endpoint de ROP: solo el stock de sucursales activas.
+    activas = {s.id for s in todas_las_sucursales.values() if s.activa}
+    stock_total = stock_en_sucursales_activas(resumen, activas)
 
-    stock_total: dict[int, int] = defaultdict(int)
     estancadas: list[HerramientaEstancada] = []
     for fila in resumen:
         stock = stock_desde_totales(fila.unidades_por_tipo)
-        stock_total[fila.herramienta_id] += stock
         if stock <= 0:
             continue
         dias = dias_sin_venta(fila.ultima_salida, fila.primer_movimiento, hoy)

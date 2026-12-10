@@ -12,7 +12,7 @@ from pathlib import Path
 
 import environ
 
-from .seguridad import validar_secret_key
+from .seguridad import HSTS_SEGUNDOS_POR_DEFECTO, ajustes_https, validar_secret_key
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -29,6 +29,14 @@ environ.Env.read_env(BASE_DIR / ".env")
 SECRET_KEY = validar_secret_key(env("DJANGO_SECRET_KEY"))
 DEBUG = env("DEBUG")
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
+
+# HTTPS para un despliegue (N° 38, fuera del alcance): solo con
+# DJANGO_HTTPS=1, nunca por DEBUG. Sin esa variable no cambia nada y el
+# sistema sigue en http://localhost. Ver config/seguridad.py y el README.
+globals().update(ajustes_https(
+    env.bool("DJANGO_HTTPS", default=False),
+    env.int("DJANGO_HSTS_SECONDS", default=HSTS_SEGUNDOS_POR_DEFECTO),
+))
 
 
 # Application definition
@@ -147,6 +155,9 @@ LANGUAGE_CODE = "es"
 # diario, el estancamiento y las fechas que ve el usuario.
 TIME_ZONE = "America/La_Paz"
 USE_I18N = True
+# Traducciones propias (antes que las de las librerías): los mensajes de
+# SimpleJWT que salen en la API. Ver locale/es/LC_MESSAGES/django.po.
+LOCALE_PATHS = [BASE_DIR / "locale"]
 USE_TZ = True
 
 
