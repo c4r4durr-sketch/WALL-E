@@ -341,6 +341,10 @@ Administrador es global. Las cuentas no se borran: se desactivan.
   `python manage.py flushexpiredtokens`.
 - Tras 5 intentos fallidos de login seguidos (mismo usuario y misma IP), el
   login responde 429 durante 5 minutos.
+- Los mensajes de SimpleJWT (login fallido, token vencido o inválido) salen
+  en español con una traducción propia en `backend/locale/es/` (el `.po` es
+  la fuente; después de editarlo, `python manage.py compilemessages -l es`,
+  que requiere GNU gettext).
 
 ## Despliegue (fuera del alcance)
 

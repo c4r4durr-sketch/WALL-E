@@ -155,6 +155,9 @@ LANGUAGE_CODE = "es"
 # diario, el estancamiento y las fechas que ve el usuario.
 TIME_ZONE = "America/La_Paz"
 USE_I18N = True
+# Traducciones propias (antes que las de las librerías): los mensajes de
+# SimpleJWT que salen en la API. Ver locale/es/LC_MESSAGES/django.po.
+LOCALE_PATHS = [BASE_DIR / "locale"]
 USE_TZ = True
 
 

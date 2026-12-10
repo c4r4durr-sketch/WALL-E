@@ -11,7 +11,7 @@ from decimal import Decimal
 
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase
 from rest_framework import serializers
 
 from apps.usuarios.infrastructure.models import Usuario
@@ -226,3 +226,84 @@ class AjustesHttpsTests(SimpleTestCase):
                         and ajustes["CSRF_COOKIE_SECURE"])
         self.assertEqual(ajustes["SECURE_HSTS_SECONDS"], 120)
         self.assertEqual(ajustes["SECURE_PROXY_SSL_HEADER"], ["HTTP_X_FORWARDED_PROTO", "https"])
+
+
+class TraduccionSimpleJWTTests(SimpleTestCase):
+    """Los mensajes de SimpleJWT que salen en la API, en español
+    (locale/es/LC_MESSAGES/django.po; ver el encabezado de ese archivo)."""
+
+    def _po(self):
+        import ast
+
+        from django.conf import settings
+
+        catalogo, msgid, msgstr = {}, None, ""
+        for linea in open(settings.BASE_DIR / "locale" / "es" / "LC_MESSAGES" / "django.po", encoding="utf-8"):
+            linea = linea.strip()
+            if linea.startswith("msgid "):
+                if msgid:
+                    catalogo[msgid] = msgstr
+                msgid, msgstr = ast.literal_eval(linea[6:]), ""
+            elif linea.startswith("msgstr "):
+                msgstr = ast.literal_eval(linea[7:])
+            elif linea.startswith('"') and msgid:
+                msgstr += ast.literal_eval(linea)
+        if msgid:
+            catalogo[msgid] = msgstr
+        return catalogo
+
+    def test_el_mo_coincide_con_el_po(self):
+        import gettext
+
+        from django.conf import settings
+
+        with open(settings.BASE_DIR / "locale" / "es" / "LC_MESSAGES" / "django.mo", "rb") as archivo:
+            mo = gettext.GNUTranslations(archivo)
+        po = self._po()
+        self.assertGreaterEqual(len(po), 21)
+        for msgid, msgstr in po.items():
+            with self.subTest(msgid=msgid):
+                self.assertEqual(mo.gettext(msgid), msgstr, "Regenerar django.mo: compilemessages -l es")
+
+    def test_cubre_todos_los_mensajes_de_la_api_de_simplejwt(self):
+        import re
+        from pathlib import Path
+
+        import rest_framework_simplejwt
+
+        carpeta = Path(rest_framework_simplejwt.__file__).parent
+        mensajes = {m for archivo in carpeta.glob("*.py")
+                    for m in re.findall(r'_\("([^"]+)"\)', archivo.read_text(encoding="utf-8"))}
+        self.assertEqual(mensajes - set(self._po()), set(), "Mensajes nuevos de SimpleJWT sin traducir")
+
+
+class MensajesJWTApiTests(TestCase):
+    def setUp(self):
+        self.usuario = Usuario.objects.create_user("emp_jwt", password="Clave-Segura-123!", rol="ADMINISTRADOR")
+
+    def test_mensajes_en_espanol(self):
+        from datetime import timedelta
+
+        from rest_framework_simplejwt.tokens import AccessToken
+
+        login = self.client.post("/api/token/", {"username": "emp_jwt", "password": "mala"}, content_type="application/json")
+        self.assertEqual(login.status_code, 401)
+        self.assertEqual(login.json()["detail"], "Usuario o contraseña incorrectos, o la cuenta está desactivada.")
+
+        basura = self.client.get("/api/indicadores/panel/", HTTP_AUTHORIZATION="Bearer xxx")
+        self.assertEqual((basura.status_code, basura.json()["detail"]),
+                         (401, "El token no es válido para ningún tipo de token."))
+        self.assertEqual(basura.json()["code"], "token_not_valid")  # el código no cambia
+
+        vencido = AccessToken.for_user(self.usuario)
+        vencido.set_exp(lifetime=-timedelta(minutes=1))
+        respuesta = self.client.get("/api/indicadores/panel/", HTTP_AUTHORIZATION=f"Bearer {vencido}")
+        self.assertEqual(respuesta.status_code, 401)
+        self.assertEqual(respuesta.json()["messages"][0]["message"], "El token venció.")
+
+        refresh = self.client.post("/api/token/refresh/", {"refresh": "basura"}, content_type="application/json")
+        self.assertEqual((refresh.status_code, refresh.json()["detail"]), (401, "El token no es válido."))
+
+        encabezado = self.client.get("/api/indicadores/panel/", HTTP_AUTHORIZATION="Bearer")
+        self.assertEqual(encabezado.status_code, 401)
+        self.assertIn("dos valores separados por un espacio", encabezado.json()["detail"])
