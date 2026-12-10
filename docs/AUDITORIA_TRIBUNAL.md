@@ -318,11 +318,48 @@ y su foto se van con ella).
 **Al cerrar:** 487 pruebas del backend en verde (~45 s), y `tsc`, `oxlint`
 y build del frontend sin errores.
 
+### Tanda 3, parte recomendada (rama `tanda-3`, 09/12/2026)
+
+Antes de la defensa del 12/12 se hizo solo lo rápido y sin riesgo. Un
+commit por punto, sin `migrate` (no hay migraciones nuevas).
+
+| Commit | Qué se hizo | Hallazgos |
+|---|---|---|
+| `ab425a8` | Topes de 10.000.000 unidades al año para la demanda anual y de 365 días para el tiempo de entrega, en el caso de uso del catálogo (alta, edición e `importar_herramientas`) y en el formulario. Antes, un número enorme daba 500 («entero fuera de rango»). 4 pruebas | N° 42 (nuevo, de la revisión para la demo) |
+| `f5ce02a` | Teléfono: solo dígitos 0-9 (el `\d` de Python aceptaba «٣٣٣٣٣٣٣»). 3 casos de prueba | N° 40 |
+| `9e7a110` | El ROP general suma solo el stock de sucursales activas, con la misma regla en el panel, el endpoint de ROP y el ROP general de EOQ por sucursal. 2 pruebas | N° 34 |
+| `c2e3918` | Fuera `EsSupervisor`, `EsEmpleado`, `EsAdministradorOSupervisor`, `vite.svg` e `icons.svg` (antes se confirmó con `git grep` en todo el repo y el build que nada los usa); `frontend/README.md` en español. `docker-compose.yml` se queda: tiene cambios locales, se usa | N° 36 |
+| `178ee18` | HTTPS, HSTS y cookies seguras solo con `DJANGO_HTTPS=1`, que no viene puesta y **no depende de `DEBUG`**: con el `.env` actual el sistema sigue igual en `http://localhost`. README: «Despliegue (fuera del alcance)». 3 pruebas (Django arrancado con DEBUG True y False) | N° 38 |
+| `ad5f5ec` | Documentado en el README y en el código que el tope de 5 MB se revisa con el archivo ya recibido, y que el corte previo le toca al servidor web | N° 35 (solo documentado) |
+| `edfcbba` | Mensajes de SimpleJWT en español en la API («Usuario o contraseña incorrectos…», «El token venció.»), con una traducción propia en `backend/locale/es/`. 3 pruebas | Revisión para la demo |
+| `a933c36` | Prueba que limita las consultas SQL de Productos para pedir, el panel, ABC e Indicadores: iguales con 3 y con 15 herramientas, y como máximo 8. Comprobado que falla si se mete una N+1 | Medición del 09/12 |
+
+**Medición del 09/12/2026 (antes de esta tanda):** con los datos reales
+(50 herramientas, 1361 movimientos), las pantallas de compra hacían de 2
+a 6 consultas, sin N+1, y respondían en 5 a 13 ms dentro de Django y en
+55 a 75 ms en el navegador. La lentitud que se veía era una consola de
+Vite trabada.
+
+**Revisión para la demo (09/12/2026):** 1395 GET a la base real con los 3
+roles y 2397 envíos de formularios con entradas absurdas (en una base de
+prueba). El único 500 fue el del N° 42.
+
+**Sobre la cantidad de herramientas en Estadísticas:** cuenta también las
+inactivas, igual que la pantalla ABC (herramienta-activa decidió que una
+inactiva siga en los reportes). Se deja así: contar solo las activas
+descuadraría el ABC por valor cuando una inactiva tuvo ventas.
+
+**Al cerrar:** 501 pruebas del backend en verde (~46 s), y `tsc`, `oxlint`
+y build del frontend sin errores.
+
 **Queda pendiente:**
+- **Para después de la defensa:** N° 33 (mover la conversión caja↔unidad
+  a un módulo común), N° 37 (función repetida para armar el usuario de la
+  petición en 8 vistas y conversión de cajas repetida en 3 formularios) y
+  N° 39 (unicidad sin distinguir mayúsculas en la base; pide `migrate`).
 - **Decidido no hacer por ahora:** N° 21 (sesión vencida en medio de un
   formulario) y N° 27 (anualizar la demanda).
 - **Para decidir:**
   - N° 28: actualizar el ejemplo MAR-16 del informe. Al 05/12/2026 da
     D = 250, EOQ 74,54 → 7 cajas (84 u.), ROP 9,59 y stock 102.
-- **Tanda 3:** del N° 33 al 40.
 
