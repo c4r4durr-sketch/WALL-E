@@ -94,7 +94,8 @@ def _actor(request) -> Actor:
 
 class PuntoReordenPorHerramientaView(APIView):
     """GET /api/indicadores/rop/<herramienta_id>/
-    Punto de reorden (HU18) comparado con el stock total de la herramienta."""
+    Punto de reorden (HU18) comparado con el stock total de la herramienta
+    en las sucursales activas."""
 
     permission_classes = [IsAuthenticated]
 
@@ -102,7 +103,8 @@ class PuntoReordenPorHerramientaView(APIView):
     def get(self, request, herramienta_id: int):
         try:
             resultado = calcular_punto_reorden(
-                HerramientaRepositoryDjango(), MovimientoRepositoryDjango(), herramienta_id, ahora=timezone.now()
+                HerramientaRepositoryDjango(), MovimientoRepositoryDjango(), SucursalRepositoryDjango(),
+                herramienta_id, ahora=timezone.now(),
             )
         except HerramientaNoEncontradaError:
             raise NotFound("No existe esa herramienta.")

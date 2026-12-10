@@ -239,3 +239,42 @@ class ExcelReposicionTests(ReposicionSucursalApiTests):
         self.client.force_authenticate(None)
         for url in ("/api/indicadores/productos-para-pedir/excel/", "/api/indicadores/reposicion/excel/"):
             self.assertEqual(self.client.get(url).status_code, 401)
+
+
+class StockDeSucursalInactivaTests(APITestCase):
+    """N° 34: el stock que quedó en una sucursal inactiva no cubre la
+    demanda (ahí no se vende ni se transfiere), así que no cuenta para el
+    ROP general. El panel, el endpoint de ROP y el ROP general de EOQ por
+    sucursal usan la misma regla y dan el mismo resultado."""
+
+    def setUp(self):
+        from apps.catalogo.infrastructure.models import Herramienta as HerramientaModel
+        from apps.movimientos.infrastructure.models import Movimiento
+        from apps.usuarios.infrastructure.models import Sucursal as SucursalModel, Usuario
+
+        self.central = SucursalModel.objects.create(nombre="Central")
+        self.cerrada = SucursalModel.objects.create(nombre="Cerrada")
+        admin = Usuario.objects.create_user("admin", password="x", rol="ADMINISTRADOR")
+        # Sin ventas: D estimada 730 -> ROP = 730 / 365 * 10 = 20.
+        self.tal = HerramientaModel.objects.create(codigo="TAL", nombre="Taladro", demanda_anual=730,
+                                                   tiempo_entrega_dias=10, costo_pedido=120,
+                                                   costo_almacenamiento_unitario=8)
+        for sucursal, n in ((self.central, 15), (self.cerrada, 100)):
+            Movimiento.objects.create(herramienta=self.tal, sucursal=sucursal, usuario=admin, tipo_movimiento="ENTRADA",
+                                      tipo_unidad="UNIDAD", cantidad=n, cantidad_unidades=n)
+        self.client.force_authenticate(admin)
+
+    def _tres_pantallas(self):
+        panel = self.client.get("/api/indicadores/panel/").json()
+        rop = self.client.get(f"/api/indicadores/rop/{self.tal.id}/").json()
+        general = self.client.get(f"/api/indicadores/eoq/{self.tal.id}/sucursales/").json()["general_rop"]
+        alertas = [(a["codigo"], a["stock_total"]) for a in panel["alertas"]]
+        return alertas, (rop["stock_total"], rop["requiere_reorden"]), (general["stock_total"], general["requiere_reorden"])
+
+    def test_con_las_dos_activas_cuenta_todo_el_stock(self):
+        self.assertEqual(self._tres_pantallas(), ([], (115, False), (115, False)))
+
+    def test_el_stock_de_una_sucursal_inactiva_no_tapa_la_alerta(self):
+        self.cerrada.activa = False
+        self.cerrada.save()
+        self.assertEqual(self._tres_pantallas(), ([("TAL", 15)], (15, True), (15, True)))

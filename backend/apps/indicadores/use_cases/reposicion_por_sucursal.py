@@ -133,8 +133,10 @@ def eoq_por_sucursal(
         raise HerramientaNoEncontradaError(herramienta_id)
     datos = _Datos(movimientos, sucursales, ahora)
     vendido = datos.vendido_total[herramienta_id]
-    # El ROP general compara con el stock de TODAS las sucursales, como siempre.
-    stock_total = sum(s for (h, _), s in datos.stock.items() if h == herramienta_id)
+    # El ROP general compara con el stock de las sucursales ACTIVAS, igual
+    # que el endpoint de ROP y el panel (N° 34).
+    activas = {s.id for s in datos.activas}
+    stock_total = sum(s for (h, suc), s in datos.stock.items() if h == herramienta_id and suc in activas)
     return EOQPorSucursal(
         general_eoq=resultado_eoq(herramienta, vendido),
         general_rop=resultado_rop(herramienta, stock_total, vendido),
