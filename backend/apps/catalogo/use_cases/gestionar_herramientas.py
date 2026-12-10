@@ -156,6 +156,9 @@ def _validar_imagen(imagen: Optional[ImagenProducto]) -> None:
     if imagen.formato not in FORMATOS_DE_IMAGEN:
         aceptados = ", ".join(FORMATOS_DE_IMAGEN.values())
         raise DatosHerramientaInvalidosError({"imagen": f"La foto debe ser {aceptados}."})
+    # El tamaño se revisa con el archivo ya recibido entero: cortar la
+    # subida antes le toca al servidor web del despliegue (nginx:
+    # client_max_body_size). Ver «Despliegue» en el README (N° 35).
     if imagen.tamano_bytes > TAMANO_MAXIMO_IMAGEN:
         maximo_mb = TAMANO_MAXIMO_IMAGEN // (1024 * 1024)
         raise DatosHerramientaInvalidosError({"imagen": f"La foto no puede pesar más de {maximo_mb} MB."})

@@ -363,6 +363,15 @@ falta del lado de Django ya está preparado, pero apagado:
     probado. HSTS para subdominios y la lista de precarga quedan apagados a
     propósito (son los 2 avisos que deja `check --deploy`).
 - `DEBUG=False` y un `DJANGO_ALLOWED_HOSTS` con el dominio real.
+- **Tope de subida de archivos.** El tope de 5 MB de la foto de una
+  herramienta lo revisa Django recién cuando el archivo ya llegó entero:
+  un archivo de 200 MB se recibe completo antes de responder 400. Sí se
+  revisa el contenido (un archivo que no es imagen da 400 aunque se llame
+  `.png`). El riesgo es bajo: el formulario rechaza la foto antes de
+  enviarla, solo el Administrador y el Supervisor con sesión pueden subir
+  fotos, y Django guarda en un archivo temporal lo que pasa de 2,5 MB (no
+  llena la memoria). Cortar antes le toca al servidor web del despliegue:
+  en nginx, `client_max_body_size 6m;`.
 
 `python manage.py check --deploy` muestra lo que falta: con el `.env` de
 desarrollo da 5 avisos (HSTS, redirección a https, cookies seguras y
