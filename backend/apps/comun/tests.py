@@ -56,7 +56,9 @@ class TelefonoTests(SimpleTestCase):
                 self.assertIsNone(reglas.error_telefono(telefono))
 
     def test_invalidos(self):
-        for telefono in ("", "123456", "1234567890123456", "(2) 2123456", "77a12345", "591+7771234"):
+        # Los dígitos de otras escrituras tampoco (N° 40): árabes y de ancho completo.
+        for telefono in ("", "123456", "1234567890123456", "(2) 2123456", "77a12345", "591+7771234",
+                         "٣٣٣٣٣٣٣", "７７７１２３４", "777١٢٣٤"):
             with self.subTest(telefono=telefono):
                 self.assertIsNotNone(reglas.error_telefono(telefono))
 
