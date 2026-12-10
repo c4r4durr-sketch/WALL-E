@@ -171,3 +171,58 @@ class SecretKeyTests(SimpleTestCase):
         from config.seguridad import validar_secret_key
 
         self.assertEqual(validar_secret_key("x" * 50), "x" * 50)
+
+
+class AjustesHttpsTests(SimpleTestCase):
+    """N° 38: los ajustes de HTTPS se activan solo con DJANGO_HTTPS=1, nunca
+    por DEBUG. Sin esa variable, con DEBUG en True o en False, el sistema
+    sigue funcionando igual en http://localhost."""
+
+    CAMPOS = ("SECURE_SSL_REDIRECT", "SECURE_HSTS_SECONDS", "SESSION_COOKIE_SECURE", "CSRF_COOKIE_SECURE",
+              "SECURE_PROXY_SSL_HEADER")
+
+    def test_la_funcion(self):
+        from config.seguridad import ajustes_https
+
+        self.assertEqual(ajustes_https(False), {})
+        activos = ajustes_https(True, hsts_segundos=60)
+        self.assertEqual(set(activos), set(self.CAMPOS))
+        self.assertTrue(activos["SECURE_SSL_REDIRECT"] and activos["SESSION_COOKIE_SECURE"]
+                        and activos["CSRF_COOKIE_SECURE"])
+        self.assertEqual(activos["SECURE_HSTS_SECONDS"], 60)
+
+    def _settings_con(self, **variables):
+        """Los ajustes tal como quedan al arrancar Django con backend/.env y
+        estas variables (en otro proceso: settings se lee una sola vez)."""
+        import json
+        import os
+        import subprocess
+        import sys
+
+        from django.conf import settings
+
+        entorno = {k: v for k, v in os.environ.items() if k not in ("DEBUG", "DJANGO_HTTPS", "DJANGO_HSTS_SECONDS")}
+        entorno.update(variables)
+        codigo = ("import json; from django.conf import settings as s; print(json.dumps({c: getattr(s, c, None) "
+                  f"for c in {self.CAMPOS!r} + ('DEBUG',)}}))")
+        salida = subprocess.run([sys.executable, "manage.py", "shell", "-c", codigo], cwd=settings.BASE_DIR,
+                                env=entorno, capture_output=True, text=True, timeout=120, check=True)
+        return json.loads(salida.stdout.strip().splitlines()[-1])
+
+    def test_sin_django_https_no_cambia_nada_sea_cual_sea_debug(self):
+        for debug in ("True", "False"):
+            with self.subTest(debug=debug):
+                ajustes = self._settings_con(DEBUG=debug)
+                self.assertEqual(ajustes["DEBUG"], debug == "True")
+                self.assertEqual(
+                    {c: ajustes[c] for c in self.CAMPOS},
+                    {"SECURE_SSL_REDIRECT": False, "SECURE_HSTS_SECONDS": 0, "SESSION_COOKIE_SECURE": False,
+                     "CSRF_COOKIE_SECURE": False, "SECURE_PROXY_SSL_HEADER": None},
+                )
+
+    def test_con_django_https_se_activan(self):
+        ajustes = self._settings_con(DEBUG="False", DJANGO_HTTPS="1", DJANGO_HSTS_SECONDS="120")
+        self.assertTrue(ajustes["SECURE_SSL_REDIRECT"] and ajustes["SESSION_COOKIE_SECURE"]
+                        and ajustes["CSRF_COOKIE_SECURE"])
+        self.assertEqual(ajustes["SECURE_HSTS_SECONDS"], 120)
+        self.assertEqual(ajustes["SECURE_PROXY_SSL_HEADER"], ["HTTP_X_FORWARDED_PROTO", "https"])
