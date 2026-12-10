@@ -1134,3 +1134,43 @@ class HerramientaInactivaConLasTandasTests(MediaTemporal, APITestCase):
         self._desactivar()
         for url in urls:
             self.assertNotIn("T-1", textos(url), url)
+
+
+class TopesDeEOQApiTests(MediaTemporal, APITestCase):
+    """N° 42: una demanda anual o un tiempo de entrega enorme daba 500
+    («entero fuera de rango» en la base). Ahora es un 400 con su mensaje."""
+
+    def setUp(self):
+        self.admin = Usuario.objects.create_user("admin_test", password="x", rol="ADMINISTRADOR")
+        self.client.force_authenticate(self.admin)
+
+    def _alta(self, **datos):
+        return self.client.post(URL, {"codigo": "T-1", "nombre": "Taladro", "imagen": imagen_de_prueba(), **datos},
+                                format="multipart")
+
+    def test_alta_con_valores_enormes_es_400_con_mensaje(self):
+        respuesta = self._alta(demanda_anual="9" * 40, tiempo_entrega_dias="3000000000")
+        self.assertEqual(respuesta.status_code, 400, respuesta.content)
+        errores = respuesta.json()
+        self.assertIn("como máximo 10.000.000 unidades", errores["demanda_anual"][0])
+        self.assertIn("como máximo 365 días", errores["tiempo_entrega_dias"][0])
+        self.assertFalse(HerramientaModel.objects.exists())
+
+    def test_el_tope_exacto_se_acepta_y_uno_mas_no(self):
+        self.assertEqual(self._alta(demanda_anual=10_000_000, tiempo_entrega_dias=365).status_code, 201)
+        herramienta_id = HerramientaModel.objects.get().id
+        for campo, valor in (("demanda_anual", 10_000_001), ("tiempo_entrega_dias", 366)):
+            respuesta = self.client.patch(f"{URL}{herramienta_id}/", {campo: valor}, format="json")
+            self.assertEqual(respuesta.status_code, 400, campo)
+            self.assertIn(campo, respuesta.json())
+
+    def test_edicion_con_valores_enormes_es_400_tambien_para_el_supervisor(self):
+        herramienta_id = self._alta().json()["id"]
+        supervisor = Usuario.objects.create_user("sup_test", password="x", rol="SUPERVISOR",
+                                                 sucursal=Sucursal.objects.create(nombre="Central"))
+        for usuario in (self.admin, supervisor):
+            self.client.force_authenticate(usuario)
+            for campo in ("demanda_anual", "tiempo_entrega_dias"):
+                respuesta = self.client.patch(f"{URL}{herramienta_id}/", {campo: "9" * 40}, format="json")
+                self.assertEqual(respuesta.status_code, 400, (usuario.username, campo, respuesta.content))
+        self.assertIsNone(HerramientaModel.objects.get().demanda_anual)

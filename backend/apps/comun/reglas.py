@@ -44,6 +44,11 @@ _CODIGO_VALIDO = re.compile(r"[A-Z0-9]+(?:-[A-Z0-9]+)*")
 CANTIDAD_MAXIMA = 100_000
 UNIDADES_MAXIMAS_POR_OPERACION = 1_000_000
 UNIDADES_POR_CAJA_MAXIMA = 10_000
+# Datos de EOQ/ROP de una herramienta (N° 42): mismo motivo, un número
+# enorme desbordaba el entero de la base. Topes con mucho margen (al
+# 09/12/2026 el máximo cargado es D = 1.500 y 30 días de entrega).
+DEMANDA_ANUAL_MAXIMA = 10_000_000
+TIEMPO_ENTREGA_DIAS_MAXIMO = 365
 # Ingreso por lote (HU10): líneas por lote y largo de la referencia
 # (número de factura o guía del proveedor).
 LINEAS_POR_LOTE_MAXIMO = 50
